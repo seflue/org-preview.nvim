@@ -51,6 +51,26 @@ T[":OrgPreview serves the rendered buffer"] = function()
   eq(body:find('href="#first-heading"', 1, true) ~= nil, true)
 end
 
+T["vendored scripts are served as javascript"] = function()
+  child.cmd("OrgPreview")
+  local body, code = H.get(URL .. "vendor/morphdom-2.7.8.min.js", { "-D", "-" })
+  eq(code, 200)
+  eq(body:find("Content-Type: text/javascript\n", 1, true) ~= nil, true)
+  eq(body:find("morphdom", 1, true) ~= nil, true)
+end
+
+T["vendor route serves nothing outside its directory"] = function()
+  child.cmd("OrgPreview")
+  -- A servable type that exists one level up: only the no-slash rule stops it.
+  local outside = "assets/probe-outside.js"
+  vim.fn.writefile({ "x()" }, outside)
+  local _, code = H.get(URL .. "vendor/../probe-outside.js", { "--path-as-is" })
+  vim.fn.delete(outside)
+  eq(code, 404)
+  _, code = H.get(URL .. "vendor/missing.js")
+  eq(code, 404)
+end
+
 T["buffer edits re-render without saving"] = function()
   child.cmd("OrgPreview")
   vim.wait(500)

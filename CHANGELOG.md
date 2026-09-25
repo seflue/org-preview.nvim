@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Live updates patch the changed nodes with morphdom instead of replacing
+  `<body>`; morphdom 2.7.8 is bundled and served from `/vendor/`.
+
 ## [0.1.0] - 2026-09-20
 
 ### Added

@@ -62,7 +62,7 @@ local function on_request(c, req, handler)
   -- read_start runs in a fast event context where vim.api is forbidden;
   -- hop to the main loop so handlers may touch buffers.
   vim.schedule(function()
-    local ok, body = pcall(handler, path)
+    local ok, body, ctype = pcall(handler, path)
     if not ok then
       vim.notify("org-preview: " .. tostring(body), vim.log.levels.ERROR)
       return respond(c, "500 Internal Server Error", "text/plain", "handler failed")
@@ -70,14 +70,15 @@ local function on_request(c, req, handler)
     if not body then
       return respond(c, "404 Not Found", "text/plain", "not found")
     end
-    respond(c, "200 OK", "text/html; charset=utf-8", body)
+    respond(c, "200 OK", ctype or "text/html; charset=utf-8", body)
   end)
 end
 
---- Start listening. handler(path) returns the HTML body or nil for 404.
+--- Start listening. handler(path) returns the body or nil for 404, plus an
+--- optional content type (default HTML).
 --- port 0 lets the OS pick a free one. Returns the bound port, or nil plus
 --- a message when the address cannot be bound.
----@param opts { host: string, port: integer, handler: fun(path: string): string|nil }
+---@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil) }
 ---@return integer|nil port, string|nil err
 function M.start(opts)
   if state.srv then

@@ -3,8 +3,9 @@
   =org-preview.nvim= renders the current Org buffer to HTML and serves it
   to a browser tab that updates live. Nothing needs to be saved: the
   buffer text is piped to the converter on every change (debounced), and
-  the result is pushed to the page over Server-Sent Events. The page swaps
-  its =<body>= in place, so the scroll position survives updates.
+  the result is pushed to the page over Server-Sent Events. The page
+  patches only the changed nodes (morphdom, bundled), so the scroll
+  position survives updates.
 
   The server is pure Lua on =vim.uv=. The only external dependency is the
   converter, =pandoc= by default.

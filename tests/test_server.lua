@@ -16,6 +16,8 @@ local T = MiniTest.new_set({
             return '<p>' .. vim.fs.basename(vim.api.nvim_buf_get_name(0)) .. '</p>'
           elseif path == '/boom' then
             error('handler exploded')
+          elseif path == '/app.js' then
+            return 'x()', 'text/javascript'
           end
         end })
       ]]):format(PORT))
@@ -32,6 +34,14 @@ T["GET / returns handler body, handler may use vim.api"] = function()
   local body, code = H.get(URL .. "/")
   eq(code, 200)
   eq(body, "<p>some.org</p>")
+end
+
+T["handler sets the content type, html is the default"] = function()
+  local body, code = H.get(URL .. "/app.js", { "-D", "-" })
+  eq(code, 200)
+  eq(body:find("Content-Type: text/javascript\n", 1, true) ~= nil, true)
+  body = H.get(URL .. "/", { "-D", "-" })
+  eq(body:find("Content-Type: text/html; charset=utf-8\n", 1, true) ~= nil, true)
 end
 
 T["unknown path is 404"] = function()

@@ -6,8 +6,8 @@ Live browser preview for [[https://orgmode.org][Org]] files in Neovim. The curre
 rendered on every change, unsaved, and pushed to the open tab.
 
 - No Node, no Python: the HTTP server is pure Lua on =vim.uv=, updates go
-  out as Server-Sent Events, the page swaps =<body>= in place and keeps
-  its scroll position.
+  out as Server-Sent Events, the page patches only the changed nodes and
+  keeps its scroll position.
 - pandoc does the Org → HTML conversion (TODO keywords, tags, tables,
   footnotes, src blocks with highlighting, table of contents).
 - Styling is a list of stylesheet URLs; the default is

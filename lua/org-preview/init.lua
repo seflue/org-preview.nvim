@@ -80,9 +80,36 @@ local function schedule_render()
   state.timer:start(M.opts.debounce_ms, 0, vim.schedule_wrap(render))
 end
 
+local vendor_dir = vim.fs.joinpath(
+  vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))),
+  "assets",
+  "vendor"
+)
+local vendor_types = { js = "text/javascript" }
+
+-- Serves assets/vendor/<name>. The name may not contain a slash, so nothing
+-- outside that directory is reachable.
+local function vendor(name)
+  local ctype = vendor_types[name:match("%.(%w+)$") or ""]
+  if not ctype or not name:match("^[%w._-]+$") then
+    return nil
+  end
+  local f = io.open(vim.fs.joinpath(vendor_dir, name), "rb")
+  if not f then
+    return nil
+  end
+  local body = f:read("*a")
+  f:close()
+  return body, ctype
+end
+
 local function handle(path)
   if path == "/" then
     return page.build({ title = title(), css = M.opts.css, fragment = state.fragment })
+  end
+  local name = path:match("^/vendor/(.+)$")
+  if name then
+    return vendor(name)
   end
   return nil
 end
