@@ -37,6 +37,11 @@ T["build loads KaTeX for math rendering"] = function()
   eq(html:find('<script src="/vendor/katex.min.js"></script>', 1, true) ~= nil, true)
 end
 
+T["build loads mermaid for diagram rendering"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  eq(html:find('<script src="/vendor/mermaid.min.js"></script>', 1, true) ~= nil, true)
+end
+
 T["fragment makes checkboxes read-only"] = function()
   local html = page.fragment(
     '<li><label><input type="checkbox" />open</label></li>\n'

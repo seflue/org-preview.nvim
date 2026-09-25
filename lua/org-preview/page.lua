@@ -3,7 +3,7 @@
 -- <main> with morphdom on each SSE message: unchanged nodes stay, so scroll
 -- position and open <details> survive updates.
 --
--- Client-side rendering (math, later diagrams) goes through `renderers`: a
+-- Client-side rendering (math, diagrams) goes through `renderers`: a
 -- renderer names the backend's source node by selector and rewrites that
 -- node's contents in place. A rendered node keeps its backend HTML in
 -- data-org-preview-src. morphdom compares against the new backend output,
@@ -19,9 +19,46 @@ local stylesheets = { "/vendor/katex.min.css", "/style/highlight.css", "/style/o
 local client_script = [[
 <script src="/vendor/morphdom.min.js"></script>
 <script src="/vendor/katex.min.js"></script>
+<script src="/vendor/mermaid.min.js"></script>
 <script>
 const main = document.getElementById('org-preview-root');
 const SRC = 'data-org-preview-src';
+// Diagrams render only through renderDiagram, never through mermaid's own
+// scan for .mermaid nodes.
+mermaid.initialize({
+  startOnLoad: false,
+  suppressErrorRendering: true,
+  theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
+});
+let diagrams = 0;
+const latestDiagram = new WeakMap();
+// Renders offscreen and swaps the SVG in only on success. On an error the
+// previous output (the last SVG, or the source before the first) stays and
+// a message shows above it until the next success.
+const renderDiagram = async (el, source) => {
+  const id = 'org-preview-diagram-' + ++diagrams;
+  latestDiagram.set(el, id);
+  let svg, error;
+  try {
+    ({ svg } = await mermaid.render(id, source.textContent));
+  } catch (err) {
+    error = err;
+  } finally {
+    // Mermaid can leave its scratch node in <body> when rendering fails.
+    document.getElementById('d' + id)?.remove();
+  }
+  // A newer source for this node started rendering meanwhile.
+  if (latestDiagram.get(el) !== id) return;
+  el.querySelector(':scope > .org-preview-diagram-error')?.remove();
+  if (error) {
+    const msg = document.createElement('div');
+    msg.className = 'org-preview-diagram-error';
+    msg.textContent = String(error.message || error);
+    el.prepend(msg);
+  } else {
+    el.replaceChildren(document.createRange().createContextualFragment(svg));
+  }
+};
 // render(el, source) rewrites el's contents from source, the backend's node
 // (detached). el still shows its previous output while render runs, so a
 // renderer may keep it when the new source fails.
@@ -33,6 +70,7 @@ const renderers = [
       throwOnError: false,
     }),
   },
+  { selector: 'pre.mermaid', render: renderDiagram },
 ];
 const rendererFor = node => renderers.find(r => node.matches(r.selector));
 const render = (el, source) => {

@@ -116,3 +116,12 @@ ul.task-list input[type="checkbox"]:disabled {
   opacity: 1;
   cursor: default;
 }
+
+/* Mermaid diagram that failed to render; the previous output stays below. */
+.org-preview-diagram-error {
+  color: var(--org-caution);
+  border-left: 3px solid var(--org-caution);
+  padding-left: 0.6em;
+  margin-bottom: 0.6em;
+  white-space: pre-wrap;
+}

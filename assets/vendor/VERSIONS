@@ -30,3 +30,5 @@ katex@0.18.9 dist/fonts/KaTeX_Size2-Regular.woff2 fonts/
 katex@0.18.9 dist/fonts/KaTeX_Size3-Regular.woff2 fonts/
 katex@0.18.9 dist/fonts/KaTeX_Size4-Regular.woff2 fonts/
 katex@0.18.9 dist/fonts/KaTeX_Typewriter-Regular.woff2 fonts/
+mermaid@11.17.2 dist/mermaid.min.js
+mermaid@11.17.2 LICENSE mermaid.LICENSE
