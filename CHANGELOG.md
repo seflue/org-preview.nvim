@@ -13,6 +13,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Local images (`[[file:img.png]]`, `[[../img.png]]`) are shown. They are
   served from the note's git root, or its directory outside a repository;
   only image types, nothing outside that root.
+- Org look: a bundled stylesheet for TODO/DONE, priorities, tags and
+  special blocks as callouts; code highlighting follows the light/dark
+  setting.
+- Math renders with KaTeX 0.18.9 (bundled). Rendered math survives live
+  updates and re-renders only when its source changes.
+- Citations via `--citeproc` and `#+bibliography:`; `csl` option for the
+  citation style. pandoc reads `org+smart`.
+- Checkboxes in the preview are read-only.
 
 ### Changed
 

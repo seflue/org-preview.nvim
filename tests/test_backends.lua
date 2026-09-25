@@ -38,6 +38,65 @@ T["missing command is reported through the callback"] = function()
   eq(got[2]:find("cannot run org-preview-no-such-binary", 1, true) ~= nil, true)
 end
 
+--- Run the builtin pandoc backend synchronously; returns html with
+--- pandoc's line wrapping folded to single spaces, and err.
+local function pandoc(lines, cwd, opts)
+  if vim.fn.executable("pandoc") == 0 then
+    MiniTest.skip("pandoc not installed")
+  end
+  local got
+  backends.run(backends.get("pandoc", opts), lines, function(html, err)
+    got = { html, err }
+  end, cwd)
+  vim.wait(5000, function()
+    return got ~= nil
+  end)
+  return got[1] and (got[1]:gsub("%s+", " ")), got[2]
+end
+
+T["pandoc leaves math as TeX for KaTeX"] = function()
+  local html = pandoc({ "$x^2$ and \\[ a=b \\]" })
+  eq(html:find('<span class="math inline">x^2</span>', 1, true) ~= nil, true)
+  eq(html:find('<span class="math display">%s*a=b%s*</span>') ~= nil, true)
+end
+
+T["pandoc uses typographic quotes and dashes"] = function()
+  local html = pandoc({ '"quoted" -- dash' })
+  eq(html:find("“quoted” – dash", 1, true) ~= nil, true)
+end
+
+T["pandoc marks the priority cookie of a heading"] = function()
+  local html = pandoc({ "* TODO [#A] Task", "* [#B] Plain", "Text [#C] stays." })
+  eq(
+    html:find('<span class="todo TODO">TODO</span> <span class="priority" data-priority="A">A</span> Task', 1, true)
+      ~= nil,
+    true
+  )
+  eq(html:find('<span class="priority" data-priority="B">B</span> Plain', 1, true) ~= nil, true)
+  eq(html:find("Text [#C] stays.", 1, true) ~= nil, true)
+end
+
+T["pandoc resolves citations against a bibliography next to the file"] = function()
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  vim.fn.writefile(
+    { "@book{knuth84, author = {Donald Knuth}, title = {The TeXbook}, year = {1984}}" },
+    dir .. "/refs.bib"
+  )
+  local html, err = pandoc({ "#+bibliography: refs.bib", "See [cite:@knuth84]." }, dir)
+  vim.fn.delete(dir, "rf")
+  eq(err, nil)
+  eq(html:find("(Knuth 1984)", 1, true) ~= nil, true)
+  eq(html:find("The TeXbook", 1, true) ~= nil, true)
+end
+
+T["pandoc passes a configured CSL style"] = function()
+  local cmd = backends.get("pandoc", { csl = "/styles/ieee.csl" }).cmd
+  eq(table.concat(cmd, " "):find("--csl /styles/ieee.csl", 1, true) ~= nil, true)
+  -- The builtin itself stays untouched for the next call.
+  eq(table.concat(backends.get("pandoc").cmd, " "):find("--csl", 1, true), nil)
+end
+
 T["render-function backend serves its fragment end to end"] = function()
   child.lua(([[
     require('org-preview').setup({

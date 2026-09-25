@@ -11,16 +11,22 @@ local plugin_root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1
 
 M.builtin = {
   pandoc = {
-    -- Custom template: emits pandoc's own highlighting CSS (only when a src
-    -- block is present), a table of contents, then the body; nothing else.
+    -- Custom template: emits a table of contents, then the body; nothing
+    -- else. The highlighting CSS comes from assets/style/highlight.css as a
+    -- light/dark pair, which pandoc cannot emit in one run. Math stays TeX
+    -- for KaTeX in the page; --citeproc only acts on #+bibliography:.
     cmd = {
       "pandoc",
       "-f",
-      "org",
+      "org+smart",
       "-t",
       "html5",
       "--standalone",
       "--toc",
+      "--katex",
+      "--citeproc",
+      "--lua-filter",
+      vim.fs.joinpath(plugin_root, "filters", "org-preview.lua"),
       "--template",
       vim.fs.joinpath(plugin_root, "templates", "pandoc.html"),
     },
@@ -29,10 +35,13 @@ M.builtin = {
 
 --- Run a backend on buffer lines. cb(html) on success, cb(nil, err) on failure.
 --- cb is called on the main loop (safe for vim.api calls).
+--- cwd is the directory the command runs in, so relative paths in the
+--- source (e.g. #+bibliography:) resolve next to the file.
 ---@param backend table
 ---@param lines string[]
 ---@param cb fun(html: string|nil, err: string|nil)
-function M.run(backend, lines, cb)
+---@param cwd string|nil
+function M.run(backend, lines, cb, cwd)
   if backend.render then
     return backend.render(lines, cb)
   end
@@ -42,7 +51,7 @@ function M.run(backend, lines, cb)
   local ok, err = pcall(
     vim.system,
     backend.cmd,
-    { stdin = input, text = true },
+    { stdin = input, text = true, cwd = cwd },
     vim.schedule_wrap(function(r)
       if r.code ~= 0 then
         return cb(nil, ("%s exited %d: %s"):format(backend.cmd[1], r.code, r.stderr or ""))
@@ -56,11 +65,19 @@ function M.run(backend, lines, cb)
 end
 
 --- Resolve opts.backend (builtin name or backend table). Errors on an
---- unknown name or a table without cmd/render.
-function M.get(spec)
+--- unknown name or a table without cmd/render. opts.csl adds a citation
+--- style to the builtin pandoc backend.
+---@param spec string|table
+---@param opts { csl: string|nil }|nil
+function M.get(spec, opts)
   local b = type(spec) == "table" and spec or M.builtin[spec]
   if type(b) ~= "table" or not (b.cmd or b.render) then
     error("org-preview: unknown backend " .. vim.inspect(spec), 0)
+  end
+  if b == M.builtin.pandoc and opts and opts.csl then
+    b = vim.deepcopy(b)
+    -- Absolute, since pandoc runs in the directory of the previewed file.
+    vim.list_extend(b.cmd, { "--csl", vim.fn.fnamemodify(vim.fs.normalize(opts.csl), ":p") })
   end
   return b
 end

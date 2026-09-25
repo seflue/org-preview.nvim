@@ -14,11 +14,11 @@ test-file FILE:
 
 # Format Lua code with stylua.
 format:
-    @stylua lua/ plugin/ tests/ scripts/
+    @stylua lua/ plugin/ filters/ tests/ scripts/
 
 # Check Lua formatting (no rewrite). Mirrors CI.
 lint:
-    @stylua --check lua/ plugin/ tests/ scripts/
+    @stylua --check lua/ plugin/ filters/ tests/ scripts/
 
 # Check shell scripts with shellcheck (skipped if not installed).
 lint-sh:
@@ -32,6 +32,14 @@ lint-sh:
 # Build doc/org-preview.txt from DOCS.org locally. CI is the source of truth.
 docs:
     @./scripts/build-docs.sh
+
+# Fetch the pinned third-party files listed in assets/vendor/VERSIONS.
+vendor:
+    @./scripts/vendor.sh
+
+# Regenerate assets/style/highlight.css (light/dark code colours) with pandoc.
+highlight-css:
+    @./scripts/highlight-css.sh
 
 # Remove the local mini.nvim checkout used by `just test`.
 clean:

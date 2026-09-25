@@ -9,9 +9,14 @@ rendered on every change, unsaved, and pushed to the open tab.
   out as Server-Sent Events, the page patches only the changed nodes and
   keeps its scroll position.
 - pandoc does the Org → HTML conversion (TODO keywords, tags, tables,
-  footnotes, src blocks with highlighting, table of contents).
-- Styling is a list of stylesheet URLs; the default is
-  [[https://watercss.kognise.dev/][water.css]], which follows the OS light/dark setting.
+  footnotes, src blocks with highlighting, table of contents). Math is
+  rendered with KaTeX, citations with =--citeproc= from =#+bibliography:=.
+- A bundled Org stylesheet styles TODO/DONE, priorities, tags and special
+  blocks (=#+begin_note= etc.) as callouts. On top of it goes a list of
+  stylesheet URLs; the default is [[https://watercss.kognise.dev/][water.css]]. Both follow the OS
+  light/dark setting, code highlighting included.
+- All page scripts, stylesheets and fonts of the plugin are bundled; the
+  preview works offline except for the configured stylesheet URLs.
 - Converters are pluggable: a backend is a command reading Org on stdin.
 
 * Requirements
@@ -65,6 +70,7 @@ require("org-preview").setup({
   css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
   debounce_ms = 300,
   open = true,          -- open the browser when :OrgPreview starts the server
+  csl = nil,            -- citation style (.csl) for pandoc; nil = Chicago author-date
 })
 #+end_src
 
@@ -72,6 +78,11 @@ require("org-preview").setup({
 
 Run =just= for the menu: =just test= (mini.test, clones mini.nvim into
 =deps/= on first run), =just lint=, =just docs=.
+
+Third-party browser files live in =assets/vendor/= and are pinned in
+=assets/vendor/VERSIONS=; =just vendor= fetches them again after a version
+bump. =just highlight-css= regenerates the light/dark code colours in
+=assets/style/highlight.css= with pandoc.
 
 * License
 

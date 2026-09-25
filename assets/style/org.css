@@ -1,0 +1,118 @@
+/* Org semantics on top of the base theme. pandoc already emits the classes;
+   this file only gives them a look. Colours fall back to fixed values when
+   the base theme defines no water.css variables. */
+
+:root {
+  --org-todo: #d73a49;
+  --org-done: #22863a;
+  --org-note: #0969da;
+  --org-tip: #1a7f37;
+  --org-important: #8250df;
+  --org-warning: #9a6700;
+  --org-caution: #cf222e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --org-todo: #f47067;
+    --org-done: #57ab5a;
+    --org-note: #539bf5;
+    --org-tip: #57ab5a;
+    --org-important: #b083f0;
+    --org-warning: #c69026;
+    --org-caution: #e5534b;
+  }
+}
+
+/* TODO keywords. Custom #+TODO: keywords get .todo or .done as well. */
+.todo,
+.done {
+  font-size: 0.75em;
+  font-weight: bold;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+.todo {
+  color: var(--org-todo);
+}
+.done {
+  color: var(--org-done);
+}
+
+/* Priority cookie [#A], wrapped by filters/org-preview.lua. */
+.priority {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.3em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.7em;
+  text-align: center;
+  vertical-align: middle;
+  color: var(--text-muted, #70777f);
+}
+.priority[data-priority="A"] {
+  color: var(--org-todo);
+}
+
+/* Tags, as pills at the right end of the heading, in source order. */
+:is(h1, h2, h3, h4, h5, h6):has(> .tag) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.3em;
+}
+:is(h1, h2, h3, h4, h5, h6) > :not(.tag) + .tag,
+:is(h1, h2, h3, h4, h5, h6) > .tag:first-child {
+  margin-left: auto;
+}
+.tag {
+  padding: 0.1em 0.6em;
+  border-radius: 1em;
+  font-size: 0.6em;
+  font-weight: normal;
+  vertical-align: middle;
+  color: var(--text-muted, #70777f);
+  background: var(--background-alt, #f0f0f0);
+}
+.tag .smallcaps {
+  font-variant: normal;
+}
+
+/* Special blocks (#+begin_note etc.) as callouts. */
+:is(div.note, div.tip, div.important, div.warning, div.caution) {
+  --org-callout: var(--org-note);
+  margin: 1em 0;
+  padding: 0.5em 1em;
+  border-left: 0.25em solid var(--org-callout);
+  border-radius: 0 6px 6px 0;
+  background: var(--background-alt, #f6f8fa);
+}
+div.tip {
+  --org-callout: var(--org-tip);
+}
+div.important {
+  --org-callout: var(--org-important);
+}
+div.warning {
+  --org-callout: var(--org-warning);
+}
+div.caution {
+  --org-callout: var(--org-caution);
+}
+:is(div.note, div.tip, div.important, div.warning, div.caution) > .title {
+  font-weight: bold;
+  color: var(--org-callout);
+}
+:is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p {
+  margin: 0 0 0.3em;
+}
+
+/* Checkboxes are read-only in the preview; keep them readable. */
+ul.task-list {
+  list-style: none;
+  padding-left: 1.2em;
+}
+ul.task-list input[type="checkbox"]:disabled {
+  opacity: 1;
+  cursor: default;
+}

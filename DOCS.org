@@ -69,8 +69,9 @@
     -- Backends below).
     backend = "pandoc",
 
-    -- Stylesheet URLs linked from <head>, in order. Local files are not
-    -- served; use a URL the browser can fetch.
+    -- Stylesheet URLs linked from <head>, in order, after the bundled
+    -- ones (see Page below), so they can override them. Local files are
+    -- not served; use a URL the browser can fetch.
     css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
 
     -- Milliseconds of silence after the last change before rendering.
@@ -80,8 +81,22 @@
     -- server. A second :OrgPreview while it runs re-attaches without
     -- opening another tab.
     open = true,
+
+    -- Citation style file (.csl) for the pandoc backend, passed as
+    -- --csl. nil keeps pandoc's default, Chicago author-date.
+    csl = nil,
   })
   #+end_src
+
+* Page
+
+  The page links three bundled stylesheets before the =css= list: KaTeX's,
+  code highlighting as a light/dark pair, and an Org stylesheet for
+  TODO/DONE keywords, priorities, tags and special blocks (=note=, =tip=,
+  =important=, =warning=, =caution=) as callouts. Math in
+  =<span class="math">= is rendered with KaTeX in the browser. Checkboxes
+  are read-only, since ticking one would not change the file. Scripts,
+  stylesheets and fonts are served by the plugin, no CDN.
 
 * Backends
 
@@ -101,9 +116,12 @@
   })
   #+end_src
 
-  The built-in =pandoc= backend runs pandoc with a template that emits
-  pandoc's own syntax-highlighting CSS, a table of contents and the body,
-  nothing else.
+  The built-in =pandoc= backend runs pandoc with a template that emits a
+  table of contents and the body, nothing else. It reads =org+smart=
+  (typographic quotes and dashes), leaves math as TeX (=--katex=), resolves
+  =[cite:@key]= against =#+bibliography:= (=--citeproc=) and wraps priority
+  cookies with a Lua filter. It runs in the directory of the file, so
+  relative paths such as the bibliography resolve next to it.
 
 * Images
 

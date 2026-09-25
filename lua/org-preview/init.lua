@@ -12,6 +12,7 @@ M.defaults = {
   css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
   debounce_ms = 300,
   open = true, -- open the browser via vim.ui.open when the server starts
+  csl = nil, -- citation style file for the pandoc backend; nil = Chicago author-date
 }
 
 M.opts = M.defaults
@@ -54,6 +55,8 @@ local function render()
   state.generation = state.generation + 1
   local generation = state.generation
   local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
+  local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(state.buf))
+  local cwd = vim.fn.isdirectory(dir) == 1 and dir or nil
   backends.run(state.backend, lines, function(html, err)
     -- Renders are async and may finish out of order; only the newest may
     -- publish, and none after :OrgPreviewStop.
@@ -69,9 +72,9 @@ local function render()
       return
     end
     state.last_err = nil
-    state.fragment = asset.rewrite(html)
+    state.fragment = asset.rewrite(page.fragment(html))
     server.push(state.fragment)
-  end)
+  end, cwd)
 end
 
 local function schedule_render()
@@ -81,21 +84,24 @@ local function schedule_render()
   state.timer:start(M.opts.debounce_ms, 0, vim.schedule_wrap(render))
 end
 
-local vendor_dir = vim.fs.joinpath(
-  vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))),
-  "assets",
-  "vendor"
-)
-local vendor_types = { js = "text/javascript" }
+local assets_dir =
+  vim.fs.joinpath(vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2)))), "assets")
+local static_types = { js = "text/javascript", css = "text/css", woff2 = "font/woff2" }
 
--- Serves assets/vendor/<name>. The name may not contain a slash, so nothing
+-- Serves assets/<dir>/<name>. Every segment of name must start with a
+-- letter, digit or underscore, so ".." and dotfiles are refused and nothing
 -- outside that directory is reachable.
-local function vendor(name)
-  local ctype = vendor_types[name:match("%.(%w+)$") or ""]
-  if not ctype or not name:match("^[%w._-]+$") then
+local function static(dir, name)
+  local ctype = static_types[name:match("%.(%w+)$") or ""]
+  if not ctype then
     return nil
   end
-  local f = io.open(vim.fs.joinpath(vendor_dir, name), "rb")
+  for segment in vim.gsplit(name, "/", { plain = true }) do
+    if not segment:match("^[%w_][%w._-]*$") then
+      return nil
+    end
+  end
+  local f = io.open(vim.fs.joinpath(assets_dir, dir, name), "rb")
   if not f then
     return nil
   end
@@ -108,9 +114,9 @@ local function handle(path)
   if path == "/" then
     return page.build({ title = title(), css = M.opts.css, fragment = state.fragment })
   end
-  local name = path:match("^/vendor/(.+)$")
-  if name then
-    return vendor(name)
+  local dir, name = path:match("^/(%a+)/(.+)$")
+  if dir == "vendor" or dir == "style" then
+    return static(dir, name)
   end
   local query = path:match("^/asset%?(.*)")
   if query then
@@ -142,7 +148,7 @@ end
 
 --- Start previewing the current buffer.
 function M.start()
-  local ok, backend = pcall(backends.get, M.opts.backend)
+  local ok, backend = pcall(backends.get, M.opts.backend, { csl = M.opts.csl })
   if not ok then
     return vim.notify(tostring(backend), vim.log.levels.ERROR)
   end

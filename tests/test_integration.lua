@@ -53,20 +53,51 @@ end
 
 T["vendored scripts are served as javascript"] = function()
   child.cmd("OrgPreview")
-  local body, code = H.get(URL .. "vendor/morphdom-2.7.8.min.js", { "-D", "-" })
+  local body, code = H.get(URL .. "vendor/morphdom.min.js", { "-D", "-" })
   eq(code, 200)
   eq(body:find("Content-Type: text/javascript\n", 1, true) ~= nil, true)
   eq(body:find("morphdom", 1, true) ~= nil, true)
 end
 
-T["vendor route serves nothing outside its directory"] = function()
+T["vendored stylesheets and their fonts are served"] = function()
   child.cmd("OrgPreview")
-  -- A servable type that exists one level up: only the no-slash rule stops it.
+  local body, code = H.get(URL .. "vendor/katex.min.css", { "-D", "-" })
+  eq(code, 200)
+  eq(body:find("Content-Type: text/css\n", 1, true) ~= nil, true)
+  -- The stylesheet references its fonts relative to itself.
+  eq(body:find("url(fonts/KaTeX_Main-Regular.woff2)", 1, true) ~= nil, true)
+  body, code = H.get(URL .. "vendor/fonts/KaTeX_Main-Regular.woff2", { "-D", "-", "-o", "/dev/null" })
+  eq(code, 200)
+  eq(body:find("Content-Type: font/woff2\n", 1, true) ~= nil, true)
+end
+
+T["plugin stylesheets are served from /style/"] = function()
+  child.cmd("OrgPreview")
+  for _, name in ipairs({ "org.css", "highlight.css" }) do
+    local body, code = H.get(URL .. "style/" .. name, { "-D", "-" })
+    eq(code, 200)
+    eq(body:find("Content-Type: text/css\n", 1, true) ~= nil, true)
+  end
+end
+
+T["static routes serve nothing outside their directory"] = function()
+  child.cmd("OrgPreview")
+  -- A servable type that exists one level up: only the ".." segment check
+  -- stops it.
   local outside = "assets/probe-outside.js"
   vim.fn.writefile({ "x()" }, outside)
-  local _, code = H.get(URL .. "vendor/../probe-outside.js", { "--path-as-is" })
+  local codes = {}
+  for _, path in ipairs({
+    "vendor/../probe-outside.js",
+    "vendor/fonts/../../probe-outside.js",
+    "style/../probe-outside.js",
+  }) do
+    local _, code = H.get(URL .. path, { "--path-as-is" })
+    codes[#codes + 1] = code
+  end
   vim.fn.delete(outside)
-  eq(code, 404)
+  eq(codes, { 404, 404, 404 })
+  local _, code
   _, code = H.get(URL .. "vendor/missing.js")
   eq(code, 404)
 end
@@ -98,6 +129,25 @@ T["reloading the file from disk re-renders"] = function()
   end)
   vim.fn.delete(path)
   eq(body:find("<h1[^>]*>Reloaded heading") ~= nil, true)
+end
+
+T["citations resolve against a bibliography next to the file"] = function()
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  vim.fn.writefile(
+    { "@book{knuth84, author = {Donald Knuth}, title = {The TeXbook}, year = {1984}}" },
+    dir .. "/refs.bib"
+  )
+  child.lua([[vim.api.nvim_buf_set_lines(0, 0, -1, false, { '#+bibliography: refs.bib', 'See [cite:@knuth84].' })]])
+  child.cmd("write " .. dir .. "/doc.org")
+  child.cmd("OrgPreview")
+  local body
+  vim.wait(3000, function()
+    body = H.get(URL)
+    return body:find("TeXbook", 1, true) ~= nil
+  end)
+  vim.fn.delete(dir, "rf")
+  eq(body:find("TeXbook", 1, true) ~= nil, true)
 end
 
 T["deleting the buffer stops the preview"] = function()

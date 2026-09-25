@@ -15,10 +15,47 @@ end
 T["build puts the fragment in main and patches it with morphdom"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "<p>hi</p>" })
   eq(html:find('<main id="org-preview-root">\n<p>hi</p>\n</main>', 1, true) ~= nil, true)
-  eq(html:find('<script src="/vendor/morphdom-2.7.8.min.js"></script>', 1, true) ~= nil, true)
+  eq(html:find('<script src="/vendor/morphdom.min.js"></script>', 1, true) ~= nil, true)
   eq(html:find("innerHTML", 1, true), nil)
   -- The client must sit outside <main>, or a patch would remove it.
   eq(html:find("</main>", 1, true) < html:find("EventSource", 1, true), true)
+end
+
+T["build links the plugin stylesheets before the configured ones"] = function()
+  local html = page.build({ title = "t", css = { "user.css" }, fragment = "" })
+  local katex = html:find('<link rel="stylesheet" href="/vendor/katex.min.css">', 1, true)
+  local highlight = html:find('<link rel="stylesheet" href="/style/highlight.css">', 1, true)
+  local org = html:find('<link rel="stylesheet" href="/style/org.css">', 1, true)
+  local user = html:find('<link rel="stylesheet" href="user.css">', 1, true)
+  eq(katex ~= nil and highlight ~= nil and org ~= nil, true)
+  -- Configured stylesheets come last so they can override the plugin's.
+  eq(katex < user and highlight < user and org < user, true)
+end
+
+T["build loads KaTeX for math rendering"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  eq(html:find('<script src="/vendor/katex.min.js"></script>', 1, true) ~= nil, true)
+end
+
+T["fragment makes checkboxes read-only"] = function()
+  local html = page.fragment(
+    '<li><label><input type="checkbox" />open</label></li>\n'
+      .. '<li><label><input type="checkbox" checked="" />done</label></li>'
+  )
+  eq(
+    html,
+    '<li><label><input type="checkbox" disabled="" />open</label></li>\n'
+      .. '<li><label><input type="checkbox" disabled="" checked="" />done</label></li>'
+  )
+end
+
+T["fragment leaves checkboxes that are already disabled alone"] = function()
+  local html = '<input type="checkbox" disabled="" />'
+  eq(page.fragment(html), html)
+  eq(
+    page.fragment('<input type="checkbox" class="not-disabled" />'),
+    '<input type="checkbox" disabled="" class="not-disabled" />'
+  )
 end
 
 return T
