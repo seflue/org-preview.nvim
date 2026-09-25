@@ -17,6 +17,11 @@ local mime = {
   webp = "image/webp",
 }
 
+-- An SVG opened as a page (not through <img>) runs its scripts in the
+-- preview origin, where they could read /events. The sandbox gives such a
+-- page an opaque origin and no scripts; <img> rendering is unaffected.
+local sandbox = { ["Content-Security-Policy"] = "sandbox", ["X-Content-Type-Options"] = "nosniff" }
+
 local entities = { ["&amp;"] = "&", ["&lt;"] = "<", ["&gt;"] = ">", ["&quot;"] = '"', ["&#39;"] = "'" }
 
 local function encode(s)
@@ -69,7 +74,7 @@ end
 --- check, so a link inside the root cannot point out of it.
 ---@param file string absolute path of the previewed note
 ---@param query string raw query string
----@return string|nil body, string|nil ctype, integer|nil status as server.lua handlers return them
+---@return string|nil body, string|nil ctype, integer|nil status, table<string, string>|nil headers as server.lua handlers return them
 function M.serve(file, query)
   local p = query:match("^p=([^&]*)") or query:match("&p=([^&]*)")
   if not p then
@@ -99,7 +104,7 @@ function M.serve(file, query)
   end
   local body = f:read("*a")
   f:close()
-  return body, ctype
+  return body, ctype, 200, sandbox
 end
 
 return M

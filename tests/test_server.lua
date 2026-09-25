@@ -20,6 +20,8 @@ local T = MiniTest.new_set({
             error('handler exploded')
           elseif path == '/app.js' then
             return 'x()', 'text/javascript'
+          elseif path == '/locked' then
+            return '<svg/>', 'image/svg+xml', 200, { ['X-Content-Type-Options'] = 'nosniff' }
           end
         end })
       ]]):format(PORT))
@@ -49,6 +51,13 @@ end
 T["handler may set the status"] = function()
   local body, code = H.get(URL .. "/denied")
   eq({ code, body }, { 403, "no" })
+end
+
+T["handler may add response headers"] = function()
+  local head, code = H.get(URL .. "/locked", { "-D", "-", "-o", "/dev/null" })
+  eq(code, 200)
+  eq(head:find("X-Content-Type-Options: nosniff\n", 1, true) ~= nil, true)
+  eq(head:find("Content-Type: image/svg+xml\n", 1, true) ~= nil, true)
 end
 
 T["unknown path is 404"] = function()

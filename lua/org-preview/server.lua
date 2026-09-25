@@ -12,13 +12,21 @@ local state = { srv = nil, clients = {}, last_msg = nil, allowed_hosts = {} }
 
 local reasons = { [200] = "200 OK", [403] = "403 Forbidden", [404] = "404 Not Found" }
 
-local function respond(c, status, ctype, body)
+local function respond(c, status, ctype, body, headers)
   if c:is_closing() then
     return
   end
+  local extra = ""
+  for name, value in pairs(headers or {}) do
+    extra = extra .. ("%s: %s\r\n"):format(name, value)
+  end
   c:write(
-    ("HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n"):format(status, ctype, #body)
-      .. body,
+    ("HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n"):format(
+      status,
+      ctype,
+      #body,
+      extra
+    ) .. body,
     function()
       c:close()
     end
@@ -78,7 +86,7 @@ local function on_request(c, req, handler)
   -- read_start runs in a fast event context where vim.api is forbidden;
   -- hop to the main loop so handlers may touch buffers.
   vim.schedule(function()
-    local ok, body, ctype, status = pcall(handler, path)
+    local ok, body, ctype, status, headers = pcall(handler, path)
     if not ok then
       vim.notify("org-preview: " .. tostring(body), vim.log.levels.ERROR)
       return respond(c, "500 Internal Server Error", "text/plain", "handler failed")
@@ -87,16 +95,22 @@ local function on_request(c, req, handler)
       return respond(c, "404 Not Found", "text/plain", "not found")
     end
     -- A status outside the documented set is a handler bug, not a 200.
-    respond(c, reasons[status or 200] or "500 Internal Server Error", ctype or "text/html; charset=utf-8", body)
+    respond(
+      c,
+      reasons[status or 200] or "500 Internal Server Error",
+      ctype or "text/html; charset=utf-8",
+      body,
+      headers
+    )
   end)
 end
 
 --- Start listening. handler(path) returns the body or nil for 404, plus an
---- optional content type (default HTML) and status (200, 403 or 404;
---- default 200).
+--- optional content type (default HTML), status (200, 403 or 404;
+--- default 200) and table of extra response headers (name -> value).
 --- port 0 lets the OS pick a free one. Returns the bound port, or nil plus
 --- a message when the address cannot be bound.
----@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil, integer|nil) }
+---@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil, integer|nil, table<string, string>|nil) }
 ---@return integer|nil port, string|nil err
 function M.start(opts)
   if state.srv then

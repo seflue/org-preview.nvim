@@ -133,7 +133,9 @@
   below the file's git root, or below the file's directory when it is not
   in a git repository. Anything outside that root, including symlinks
   pointing out of it, is refused. A buffer without a file name has no
-  root and shows no local images.
+  root and shows no local images. Images are sent with a sandboxing
+  =Content-Security-Policy=, so scripts in an SVG do not run, even when
+  the image is opened on its own.
 
   Requests are only answered when their =Host= header names the server as
   =127.0.0.1:<port>=, =localhost:<port>= or =<host>:<port>=; a page on

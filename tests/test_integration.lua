@@ -236,6 +236,21 @@ T["absolute file: images are served, remote images are left alone"] = function()
   eq({ code, data, srcs[2] }, { 200, PNG .. "top", "https://example.com/a.png" })
 end
 
+T["assets are sandboxed, so a scripted SVG cannot run in the preview origin"] = function()
+  local base, note = asset_tree(true)
+  write_bytes(base .. "/repo/notes/evil.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>')
+  preview(note)
+  local heads = {}
+  for _, p in ipairs({ "evil.svg", "pic.png" }) do
+    heads[p] = H.get(URL .. "asset?p=" .. p, { "-D", "-", "-o", "/dev/null" })
+  end
+  vim.fn.delete(base, "rf")
+  for p, head in pairs(heads) do
+    eq({ p, head:find("Content-Security-Policy: sandbox\n", 1, true) ~= nil }, { p, true })
+    eq({ p, head:find("X-Content-Type-Options: nosniff\n", 1, true) ~= nil }, { p, true })
+  end
+end
+
 T["asset paths leaving the project root are refused"] = function()
   local base, note = asset_tree(true)
   preview(note)

@@ -12,7 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Local images (`[[file:img.png]]`, `[[../img.png]]`) are shown. They are
   served from the note's git root, or its directory outside a repository;
-  only image types, nothing outside that root.
+  only image types, nothing outside that root. Scripts in an SVG do not
+  run, even when the image is opened on its own.
 - Org look: a bundled stylesheet for TODO/DONE, priorities, tags and
   special blocks as callouts; code highlighting follows the light/dark
   setting.
