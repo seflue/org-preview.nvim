@@ -94,9 +94,9 @@
   code highlighting as a light/dark pair, and an Org stylesheet for
   TODO/DONE keywords, priorities, tags and special blocks (=note=, =tip=,
   =important=, =warning=, =caution=) as callouts. Math in
-  =<span class="math">= is rendered with KaTeX in the browser, a
-  =#+begin_src mermaid= block with Mermaid; while a diagram has an error,
-  the message shows above its last rendered version. Checkboxes
+  =<span class="math">= is rendered with KaTeX in the browser, and a
+  =#+begin_src mermaid= block is drawn with Mermaid. While a diagram has
+  an error, the message shows above its last rendered version. Checkboxes
   are read-only, since ticking one would not change the file. Scripts,
   stylesheets and fonts are served by the plugin, no CDN.
 

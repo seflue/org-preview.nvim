@@ -27,16 +27,18 @@ const SRC = 'data-org-preview-src';
 // scan for .mermaid nodes.
 mermaid.initialize({
   startOnLoad: false,
+  // Sanitised labels, no click handlers: the previewed file may be foreign.
+  securityLevel: 'strict',
   suppressErrorRendering: true,
   theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
 });
-let diagrams = 0;
+let diagramSeq = 0;
 const latestDiagram = new WeakMap();
 // Renders offscreen and swaps the SVG in only on success. On an error the
 // previous output (the last SVG, or the source before the first) stays and
 // a message shows above it until the next success.
 const renderDiagram = async (el, source) => {
-  const id = 'org-preview-diagram-' + ++diagrams;
+  const id = 'org-preview-diagram-' + ++diagramSeq;
   latestDiagram.set(el, id);
   let svg, error;
   try {
@@ -56,7 +58,9 @@ const renderDiagram = async (el, source) => {
     msg.textContent = String(error.message || error);
     el.prepend(msg);
   } else {
-    el.replaceChildren(document.createRange().createContextualFragment(svg));
+    // Parsed apart from the page, so a <script> in it stays inert.
+    const doc = new DOMParser().parseFromString(svg, 'text/html');
+    el.replaceChildren(...doc.body.childNodes);
   }
 };
 // render(el, source) rewrites el's contents from source, the backend's node
