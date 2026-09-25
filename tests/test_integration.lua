@@ -112,4 +112,108 @@ T["deleting the buffer stops the preview"] = function()
   eq(code, 0)
 end
 
+-- Tree for the asset tests:
+--   <base>/repo/.git/          makes repo/ the asset root (unless with_git is false)
+--   <base>/repo/top.png        reached from the note as ../top.png
+--   <base>/repo/notes/note.org
+--   <base>/repo/notes/pic.png
+--   <base>/repo/notes/leak.png -> <base>/outside/secret.png
+-- Binary bytes (high byte, NUL) prove the body is not mangled. No \r:
+-- H.get reads curl's output as text, which normalizes line endings.
+local PNG = "\137PNG\26\n\0\0\0IHDR"
+
+local function write_bytes(path, data)
+  local f = assert(io.open(path, "wb"))
+  f:write(data)
+  f:close()
+end
+
+local function asset_tree(with_git)
+  local base = vim.fn.tempname()
+  local root = base .. "/repo"
+  vim.fn.mkdir(root .. "/notes", "p")
+  vim.fn.mkdir(base .. "/outside", "p")
+  if with_git then
+    vim.fn.mkdir(root .. "/.git", "p")
+  end
+  write_bytes(root .. "/top.png", PNG .. "top")
+  write_bytes(root .. "/notes/pic.png", PNG .. "pic")
+  write_bytes(base .. "/outside/secret.png", PNG .. "secret")
+  vim.uv.fs_symlink(base .. "/outside/secret.png", root .. "/notes/leak.png")
+  local note = root .. "/notes/note.org"
+  vim.fn.writefile({ "* Pictures", "[[file:pic.png]]", "", "[[../top.png]]" }, note)
+  return base, note
+end
+
+local function preview(note)
+  child.cmd("edit " .. note)
+  child.cmd("OrgPreview")
+  local body
+  vim.wait(3000, function()
+    body = H.get(URL)
+    return body:find("<img", 1, true) ~= nil
+  end)
+  return body
+end
+
+local function asset_code(p)
+  local _, code = H.get(URL .. "asset?p=" .. p)
+  return code
+end
+
+T["images next to and above the note are served"] = function()
+  local base, note = asset_tree(true)
+  local body = preview(note)
+  local got = {}
+  for src in body:gmatch('<img src="([^"]+)"') do
+    local data, code = H.get(URL .. src:gsub("^/", ""))
+    got[#got + 1] = { code, data }
+  end
+  vim.fn.delete(base, "rf")
+  eq(got, { { 200, PNG .. "pic" }, { 200, PNG .. "top" } })
+end
+
+T["absolute file: images are served, remote images are left alone"] = function()
+  local base, note = asset_tree(true)
+  vim.fn.writefile({ "[[file:" .. base .. "/repo/top.png]]", "", "[[https://example.com/a.png]]" }, note)
+  local body = preview(note)
+  local srcs = {}
+  for src in body:gmatch('<img src="([^"]+)"') do
+    srcs[#srcs + 1] = src
+  end
+  local data, code = H.get(URL .. srcs[1]:gsub("^/", ""))
+  vim.fn.delete(base, "rf")
+  eq({ code, data, srcs[2] }, { 200, PNG .. "top", "https://example.com/a.png" })
+end
+
+T["asset paths leaving the project root are refused"] = function()
+  local base, note = asset_tree(true)
+  preview(note)
+  local codes = {
+    asset_code("../../etc/passwd"),
+    asset_code("../../../../../../../../etc/passwd"),
+    asset_code("%2Fetc%2Fpasswd"),
+    asset_code("../../outside/secret.png"),
+    asset_code("leak.png"),
+  }
+  vim.fn.delete(base, "rf")
+  eq(codes, { 403, 403, 403, 403, 403 })
+end
+
+T["asset serves image types only"] = function()
+  local base, note = asset_tree(true)
+  preview(note)
+  local code = asset_code("note.org")
+  vim.fn.delete(base, "rf")
+  eq(code, 403)
+end
+
+T["without a git repo the note's directory is the asset root"] = function()
+  local base, note = asset_tree(false)
+  preview(note)
+  local codes = { asset_code("pic.png"), asset_code("../top.png") }
+  vim.fn.delete(base, "rf")
+  eq(codes, { 200, 403 })
+end
+
 return T

@@ -8,7 +8,9 @@
 local uv = vim.uv
 local M = {}
 
-local state = { srv = nil, clients = {}, last_msg = nil }
+local state = { srv = nil, clients = {}, last_msg = nil, allowed_hosts = {} }
+
+local reasons = { [200] = "200 OK", [403] = "403 Forbidden", [404] = "404 Not Found" }
 
 local function respond(c, status, ctype, body)
   if c:is_closing() then
@@ -31,7 +33,21 @@ local function prune()
   end
 end
 
+local function host_header(req)
+  for line in req:gmatch("\r\n([^\r\n]+)") do
+    local name, value = line:match("^([^:]+):%s*(.-)%s*$")
+    if name and name:lower() == "host" then
+      return value:lower()
+    end
+  end
+end
+
 local function on_request(c, req, handler)
+  -- DNS rebinding: a foreign page whose name re-resolves to 127.0.0.1 is
+  -- same-origin with us but still sends its own name as Host.
+  if not state.allowed_hosts[host_header(req) or ""] then
+    return respond(c, "403 Forbidden", "text/plain", "host not allowed")
+  end
   local path = req:match("^GET (%S+)")
   if not path then
     return respond(c, "400 Bad Request", "text/plain", "GET only")
@@ -62,7 +78,7 @@ local function on_request(c, req, handler)
   -- read_start runs in a fast event context where vim.api is forbidden;
   -- hop to the main loop so handlers may touch buffers.
   vim.schedule(function()
-    local ok, body, ctype = pcall(handler, path)
+    local ok, body, ctype, status = pcall(handler, path)
     if not ok then
       vim.notify("org-preview: " .. tostring(body), vim.log.levels.ERROR)
       return respond(c, "500 Internal Server Error", "text/plain", "handler failed")
@@ -70,15 +86,17 @@ local function on_request(c, req, handler)
     if not body then
       return respond(c, "404 Not Found", "text/plain", "not found")
     end
-    respond(c, "200 OK", ctype or "text/html; charset=utf-8", body)
+    -- A status outside the documented set is a handler bug, not a 200.
+    respond(c, reasons[status or 200] or "500 Internal Server Error", ctype or "text/html; charset=utf-8", body)
   end)
 end
 
 --- Start listening. handler(path) returns the body or nil for 404, plus an
---- optional content type (default HTML).
+--- optional content type (default HTML) and status (200, 403 or 404;
+--- default 200).
 --- port 0 lets the OS pick a free one. Returns the bound port, or nil plus
 --- a message when the address cannot be bound.
----@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil) }
+---@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil, integer|nil) }
 ---@return integer|nil port, string|nil err
 function M.start(opts)
   if state.srv then
@@ -109,7 +127,13 @@ function M.start(opts)
     return nil, ("cannot listen on %s:%d: %s"):format(opts.host, opts.port, tostring(err))
   end
   state.srv = srv
-  return srv:getsockname().port
+  local port = srv:getsockname().port
+  local bound = opts.host:find(":", 1, true) and ("[" .. opts.host .. "]") or opts.host
+  state.allowed_hosts = {}
+  for _, name in ipairs({ bound, "127.0.0.1", "localhost" }) do
+    state.allowed_hosts[("%s:%d"):format(name:lower(), port)] = true
+  end
+  return port
 end
 
 --- Send one SSE message (JSON-encoded so multi-line HTML fits one data: line).

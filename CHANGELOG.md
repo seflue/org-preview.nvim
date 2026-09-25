@@ -8,10 +8,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Local images (`[[file:img.png]]`, `[[../img.png]]`) are shown. They are
+  served from the note's git root, or its directory outside a repository;
+  only image types, nothing outside that root.
+
 ### Changed
 
 - Live updates patch the changed nodes with morphdom instead of replacing
   `<body>`; morphdom 2.7.8 is bundled and served from `/vendor/`.
+
+### Security
+
+- Requests whose `Host` header is not `127.0.0.1:<port>`, `localhost:<port>`
+  or the configured host are refused, which blocks DNS rebinding.
 
 ## [0.1.0] - 2026-09-20
 

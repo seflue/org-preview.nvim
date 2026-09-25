@@ -105,6 +105,22 @@
   pandoc's own syntax-highlighting CSS, a table of contents and the body,
   nothing else.
 
+* Images
+
+  Local image links such as =[[file:img.png]]= or =[[../img/x.png]]= are
+  shown in the preview. Paths are relative to the Org file. The server
+  hands out image files (png, jpg, gif, svg, webp, avif, bmp, ico, apng)
+  below the file's git root, or below the file's directory when it is not
+  in a git repository. Anything outside that root, including symlinks
+  pointing out of it, is refused. A buffer without a file name has no
+  root and shows no local images.
+
+  Requests are only answered when their =Host= header names the server as
+  =127.0.0.1:<port>=, =localhost:<port>= or =<host>:<port>=; a page on
+  another domain cannot read the preview through DNS rebinding. With
+  =host = "0.0.0.0"=, opening the preview from another machine by its IP
+  address is therefore refused.
+
 * Health
 
   =:checkhealth org-preview= reports the Neovim version and whether the

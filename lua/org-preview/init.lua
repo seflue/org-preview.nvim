@@ -1,3 +1,4 @@
+local asset = require("org-preview.asset")
 local backends = require("org-preview.backends")
 local page = require("org-preview.page")
 local server = require("org-preview.server")
@@ -68,8 +69,8 @@ local function render()
       return
     end
     state.last_err = nil
-    state.fragment = html
-    server.push(html)
+    state.fragment = asset.rewrite(html)
+    server.push(state.fragment)
   end)
 end
 
@@ -110,6 +111,14 @@ local function handle(path)
   local name = path:match("^/vendor/(.+)$")
   if name then
     return vendor(name)
+  end
+  local query = path:match("^/asset%?(.*)")
+  if query then
+    -- An unnamed buffer has no directory, so no asset root.
+    local file = vim.api.nvim_buf_get_name(state.buf)
+    if file ~= "" then
+      return asset.serve(file, query)
+    end
   end
   return nil
 end

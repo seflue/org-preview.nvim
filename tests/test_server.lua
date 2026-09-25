@@ -14,6 +14,8 @@ local T = MiniTest.new_set({
           if path == '/' then
             -- vim.api inside a handler must work (handlers run on the main loop)
             return '<p>' .. vim.fs.basename(vim.api.nvim_buf_get_name(0)) .. '</p>'
+          elseif path == '/denied' then
+            return 'no', 'text/plain', 403
           elseif path == '/boom' then
             error('handler exploded')
           elseif path == '/app.js' then
@@ -42,6 +44,11 @@ T["handler sets the content type, html is the default"] = function()
   eq(body:find("Content-Type: text/javascript\n", 1, true) ~= nil, true)
   body = H.get(URL .. "/", { "-D", "-" })
   eq(body:find("Content-Type: text/html; charset=utf-8\n", 1, true) ~= nil, true)
+end
+
+T["handler may set the status"] = function()
+  local body, code = H.get(URL .. "/denied")
+  eq({ code, body }, { 403, "no" })
 end
 
 T["unknown path is 404"] = function()
@@ -114,6 +121,28 @@ T["stop frees the port for a restart"] = function()
   child.lua(([[server.start({ host = '127.0.0.1', port = %d, handler = function() return 'again' end })]]):format(PORT))
   local body = H.get(URL .. "/")
   eq(body, "again")
+end
+
+T["foreign Host header is rejected on every route"] = function()
+  for _, path in ipairs({ "/", "/events", "/favicon.ico", "/nope" }) do
+    local body, code = H.get(URL .. path, { "-H", "Host: evil.example" })
+    eq({ path, code, body }, { path, 403, "host not allowed" })
+  end
+end
+
+T["missing Host header is rejected"] = function()
+  local _, code = H.get(URL .. "/", { "-H", "Host:" })
+  eq(code, 403)
+end
+
+T["localhost Host header is accepted"] = function()
+  local _, code = H.get(URL .. "/", { "-H", "Host: localhost:" .. PORT })
+  eq(code, 200)
+end
+
+T["loopback Host with another port is rejected"] = function()
+  local _, code = H.get(URL .. "/", { "-H", "Host: 127.0.0.1:1" })
+  eq(code, 403)
 end
 
 return T
