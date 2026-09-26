@@ -92,4 +92,13 @@ T["fragment leaves checkboxes that are already disabled alone"] = function()
   )
 end
 
+T["build sends org link clicks to Neovim and maps history to the jumplist"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  eq(html:find("closest('a[data-org-link]')", 1, true) ~= nil, true)
+  eq(html:find("post('open', { target: a.dataset.orgLink })", 1, true) ~= nil, true)
+  eq(html:find("history.pushState(", 1, true) ~= nil, true)
+  eq(html:find("post('jump', { delta })", 1, true) ~= nil, true)
+  eq(html:find("es.addEventListener('reveal'", 1, true) ~= nil, true)
+end
+
 return T

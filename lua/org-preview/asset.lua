@@ -62,13 +62,18 @@ end
 --- Project root of a file: its git root, else its directory.
 ---@param file string absolute path
 ---@return string
-local function root_of(file)
+function M.root(file)
   return vim.fs.root(file, ".git") or vim.fs.dirname(file)
 end
 
-local function inside(path, root)
+--- Whether path is root or lies below it; both normalized.
+---@param path string
+---@param root string
+---@return boolean
+function M.inside(path, root)
   return path == root or path:sub(1, #root + 1) == root .. "/"
 end
+local inside = M.inside
 
 --- Answer `/asset?<query>` for the note at `file`: `p` is relative to the
 --- note's directory (or absolute). Symlinks are resolved before the root
@@ -82,7 +87,7 @@ function M.serve(file, query)
     return nil
   end
   p = decode(p)
-  local root = root_of(file)
+  local root = M.root(file)
   local wanted =
     vim.fs.normalize(p:sub(1, 1) == "/" and p or (vim.fs.dirname(file) .. "/" .. p), { expand_env = false })
   -- Refuse by name first, so paths outside the root get 403 whether they

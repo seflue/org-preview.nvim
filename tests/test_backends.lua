@@ -76,6 +76,56 @@ T["pandoc marks the priority cookie of a heading"] = function()
   eq(html:find("Text [#C] stays.", 1, true) ~= nil, true)
 end
 
+T["pandoc marks org links for Neovim, web links stay plain"] = function()
+  local html = pandoc({
+    "[[file:other.org]] [[file:other.org::*Sec]] [[./notes.md][md]] [[other.org::42]] [[x.org::#cid][c]]",
+    "[[id:abc-123][byid]] [[*Intro]] [[shell:ls]]",
+    "[[https://example.org][web]] [[#cid][anchor]]",
+  })
+  for _, want in ipairs({
+    '<a href="other.org" data-org-link="file:other.org">',
+    '<a href="other.org::*Sec" data-org-link="file:other.org::*Sec">',
+    '<a href="./notes.md" data-org-link="file:./notes.md">md</a>',
+    '<a href="other.org::42" data-org-link="file:other.org::42">',
+    'data-org-link="file:x.org::#cid"',
+    '<a href="id:abc-123" data-org-link="id:abc-123">byid</a>',
+    '<a href="#" data-org-link="*Intro">*Intro</a>',
+    -- Marked too, so the refusal happens in one place: the server.
+    '<a href="shell:ls" data-org-link="shell:ls">',
+    '<a href="https://example.org">web</a>',
+    '<a href="#cid">anchor</a>',
+  }) do
+    eq({ want, html:find(want, 1, true) ~= nil }, { want, true })
+  end
+end
+
+T["pandoc renders markdown buffers as GitHub markdown, links marked"] = function()
+  local html = pandoc(
+    {
+      "# Title",
+      "",
+      "[other](other.md) [web](https://x.org) [sec](my%20note.md#setup)",
+      "",
+      "- [ ] task",
+    },
+    nil,
+    {
+      filetype = "markdown",
+    }
+  )
+  eq(html:find('data-org-link="file:my note.md"', 1, true) ~= nil, true)
+  eq(html:find("<h1[^>]*>Title</h1>") ~= nil, true)
+  eq(html:find('<a href="other.md" data-org-link="file:other.md">other</a>', 1, true) ~= nil, true)
+  eq(html:find('<a href="https://x.org">web</a>', 1, true) ~= nil, true)
+  eq(html:find('type="checkbox"', 1, true) ~= nil, true)
+end
+
+T["custom backends render org only"] = function()
+  MiniTest.expect.error(function()
+    backends.get({ cmd = { "cat" } }, { filetype = "markdown" })
+  end, "markdown")
+end
+
 T["pandoc resolves citations against a bibliography next to the file"] = function()
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")

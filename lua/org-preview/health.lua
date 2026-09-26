@@ -22,6 +22,12 @@ function M.check()
       { "Install " .. backend.cmd[1] .. " or configure another backend" }
     )
   end
+
+  if pcall(require, "orgmode") then
+    vim.health.ok("nvim-orgmode found: id: links resolve")
+  else
+    vim.health.info("nvim-orgmode not found: id: links are refused")
+  end
 end
 
 return M

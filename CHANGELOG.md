@@ -31,6 +31,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Citations via `--citeproc` and `#+bibliography:`; `csl` option for the
   citation style. pandoc reads `org+smart`.
 - Checkboxes in the preview are read-only.
+- Org links in the page open their target in Neovim: `file:` links (also
+  to `.md`), `::*Heading`, `::#custom-id`, `::42` and `::text` searches,
+  `[[*Heading]]`, and `id:` links through nvim-orgmode. The page scrolls
+  to a heading the link led to. Browser Back and Forward are `C-o` and
+  `C-i` in Neovim. Other link types such as `shell:` are refused.
+- The preview follows the active Org or markdown buffer; markdown is read
+  as GitHub markdown. `follow` option and `:OrgPreviewFollowToggle` turn
+  it off; an `on_navigate(bufnr, filetype)` hook can take a buffer over.
 
 ### Changed
 
@@ -41,6 +49,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Requests whose `Host` header is not `127.0.0.1:<port>`, `localhost:<port>`
   or the configured host are refused, which blocks DNS rebinding.
+- The page's requests to Neovim (`POST /open`, `/jump`) need the page's
+  own `Origin` and a JSON body of at most 4 KiB, so other sites cannot
+  send them. Followed files stay below the note's git root.
 
 ## [0.1.0] - 2026-09-20
 

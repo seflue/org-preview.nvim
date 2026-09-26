@@ -15,6 +15,10 @@ vim.api.nvim_create_user_command("OrgPreviewMermaidToggle", function()
   require("org-preview").toggle_mermaid()
 end, { desc = "Switch diagrams between the modern and the classic mermaid style" })
 
+vim.api.nvim_create_user_command("OrgPreviewFollowToggle", function()
+  require("org-preview").toggle_follow()
+end, { desc = "Turn the preview following the active buffer off or on" })
+
 vim.api.nvim_create_user_command("OrgPreviewStop", function()
   require("org-preview").stop()
 end, { desc = "Stop the org preview server" })

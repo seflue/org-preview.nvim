@@ -66,18 +66,34 @@ end
 
 --- Resolve opts.backend (builtin name or backend table). Errors on an
 --- unknown name or a table without cmd/render. opts.csl adds a citation
---- style to the builtin pandoc backend.
+--- style to the builtin pandoc backend. opts.filetype "markdown" makes it
+--- read GitHub markdown; other backends render org only and error.
 ---@param spec string|table
----@param opts { csl: string|nil }|nil
+---@param opts { csl: string|nil, filetype: string|nil }|nil
 function M.get(spec, opts)
+  opts = opts or {}
   local b = type(spec) == "table" and spec or M.builtin[spec]
   if type(b) ~= "table" or not (b.cmd or b.render) then
     error("org-preview: unknown backend " .. vim.inspect(spec), 0)
   end
-  if b == M.builtin.pandoc and opts and opts.csl then
+  local markdown = opts.filetype == "markdown"
+  if b ~= M.builtin.pandoc then
+    if markdown then
+      error("org-preview: backend " .. vim.inspect(spec) .. " cannot render markdown", 0)
+    end
+    return b
+  end
+  if opts.csl or markdown then
     b = vim.deepcopy(b)
+  end
+  if opts.csl then
     -- Absolute, since pandoc runs in the directory of the previewed file.
     vim.list_extend(b.cmd, { "--csl", vim.fn.fnamemodify(vim.fs.normalize(opts.csl), ":p") })
+  end
+  if markdown then
+    local from = vim.fn.index(b.cmd, "-f") + 2
+    assert(from > 1, "pandoc backend without -f")
+    b.cmd[from] = "gfm"
   end
   return b
 end

@@ -34,7 +34,13 @@ rendered on every change, unsaved, and pushed to the open tab.
 {
   "seflue/org-preview.nvim",
   ft = "org",
-  cmd = { "OrgPreview", "OrgPreviewToggle", "OrgPreviewStop", "OrgPreviewMermaidToggle" },
+  cmd = {
+    "OrgPreview",
+    "OrgPreviewToggle",
+    "OrgPreviewStop",
+    "OrgPreviewMermaidToggle",
+    "OrgPreviewFollowToggle",
+  },
   opts = {},
 }
 #+end_src
@@ -58,7 +64,14 @@ require("org-preview").setup({})
   tabs reconnect
 - =:OrgPreviewMermaidToggle= — switch diagrams between the modern (ELK,
   neo) and the classic (dagre) Mermaid style; the open page redraws them
+- =:OrgPreviewFollowToggle= — stop (or resume) the preview following the
+  active Org or markdown buffer
 - =:checkhealth org-preview= — verify pandoc and the Neovim version
+
+A click on an Org link in the page (=file:=, =::*Heading=, =[[*Heading]]=,
+=id:= with nvim-orgmode, =.md=) opens the target in Neovim, and the preview
+follows. The browser's Back is =C-o= in Neovim. Other link types such as
+=shell:= are refused.
 
 * Configuration
 
@@ -74,6 +87,8 @@ require("org-preview").setup({
   debounce_ms = 300,
   open = true,          -- open the browser when :OrgPreview starts the server
   csl = nil,            -- citation style (.csl) for pandoc; nil = Chicago author-date
+  follow = true,        -- the preview follows the active Org or markdown buffer
+  on_navigate = nil,    -- fun(bufnr, filetype): return true to take a buffer over
 })
 #+end_src
 

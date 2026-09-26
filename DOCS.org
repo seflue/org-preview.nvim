@@ -24,7 +24,13 @@
    {
      "seflue/org-preview.nvim",
      ft = "org",
-     cmd = { "OrgPreview", "OrgPreviewToggle", "OrgPreviewStop", "OrgPreviewMermaidToggle" },
+     cmd = {
+       "OrgPreview",
+       "OrgPreviewToggle",
+       "OrgPreviewStop",
+       "OrgPreviewMermaidToggle",
+       "OrgPreviewFollowToggle",
+     },
      opts = {},
    }
    #+end_src
@@ -53,6 +59,10 @@
     the =classic= =mermaid_style=. An open page redraws its diagrams in
     place, and later page loads use the new style. The switch lasts until
     the next =setup()=.
+  - =:OrgPreviewFollowToggle= — turn off (or back on) the preview
+    following the active buffer (see Links and following below). Turned
+    on, the preview switches to the current buffer right away. The switch
+    lasts until the next =setup()=.
 
 * Configuration
 
@@ -95,6 +105,16 @@
     -- "modern" keeps Mermaid 12's defaults, ELK layout and the neo look.
     -- :OrgPreviewMermaidToggle switches while the preview runs.
     mermaid_style = "classic",
+
+    -- Follow the active buffer: entering another Org or markdown buffer
+    -- shows it in the preview. :OrgPreviewFollowToggle switches while
+    -- the preview runs.
+    follow = true,
+
+    -- Called as on_navigate(bufnr, filetype) before the preview follows
+    -- a buffer. Return true to take the buffer over (e.g. hand markdown
+    -- to another previewer); the preview then stays where it is.
+    on_navigate = nil,
   })
   #+end_src
 
@@ -137,7 +157,55 @@
   (typographic quotes and dashes), leaves math as TeX (=--katex=), resolves
   =[cite:@key]= against =#+bibliography:= (=--citeproc=) and wraps priority
   cookies with a Lua filter. It runs in the directory of the file, so
-  relative paths such as the bibliography resolve next to it.
+  relative paths such as the bibliography resolve next to it. A markdown
+  buffer is read as GitHub markdown (=-f gfm=); other backends render Org
+  only, so the preview does not follow markdown buffers with them.
+
+* Links and following
+
+  The preview follows Neovim. Entering another Org or markdown buffer
+  (=:edit=, =:buffer=, a window switch) shows that buffer in the page;
+  other buffers (help, terminals, other file types) leave it as it is.
+  =follow = false= or =:OrgPreviewFollowToggle= turns this off.
+
+  A click on an Org link in the page opens its target in Neovim, in the
+  window that shows the previewed buffer, and the preview follows. When
+  the target is a heading, the page scrolls to it. Followed are:
+
+  - =[[file:other.org]]=, =[[./notes.md]]=, any file link
+  - =[[file:other.org::*Heading]]=, =::#custom-id=, =::42= (a line) and
+    =::text= (a =<<text>>= target, a heading, then the first occurrence)
+  - =[[*Heading]]= and =[[#custom-id]]= in the same file
+  - =[[id:…]]=, looked up by nvim-orgmode (see below)
+
+  Every other link type, such as =shell:= or =elisp:=, is refused with a
+  message in Neovim; no link runs a command. Web links (=http:=, =https:=,
+  =mailto:=) open in the browser as usual.
+
+  File links must point to an existing file below the linking file's git
+  root, or its directory outside a repository: the root images are
+  served from. Symlinks are resolved first. A buffer without a file name
+  follows only links inside itself.
+
+  =id:= links need [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]]. org-preview asks its file index for the
+  heading or file with that =ID= property, among nvim-orgmode's
+  =org_agenda_files=, and jumps there itself. It does not follow the link
+  through nvim-orgmode, so no link handler of it runs. The target is not
+  held to the project root: the file comes from nvim-orgmode's own
+  index, the page only names the id. An id that is
+  missing or not unique is refused. Without nvim-orgmode, =id:= links are
+  refused with a message.
+
+  Every followed link is a jump: =C-o= goes back in Neovim, and the
+  preview follows. The page adds a history entry per followed link, so
+  the browser's Back sends =C-o= to Neovim and Forward =C-i=. Jumps made in
+  Neovim itself add no browser history; Back then walks Neovim's jumplist
+  from wherever Neovim is.
+
+  The page sends a click as =POST /open= and Back/Forward as =POST /jump=.
+  The server takes a POST only with the page's own =Origin= and a JSON
+  body of at most 4 KiB, so another site open in the browser cannot make
+  Neovim open anything.
 
 * Images
 
@@ -159,11 +227,13 @@
 
 * Health
 
-  =:checkhealth org-preview= reports the Neovim version and whether the
-  configured backend command is executable.
+  =:checkhealth org-preview= reports the Neovim version, whether the
+  configured backend command is executable, and whether nvim-orgmode is
+  there for =id:= links.
 
 * Limitations
 
-  - Only the buffer =:OrgPreview= was called in is rendered.
-  - No cursor or scroll synchronisation between Neovim and the browser.
+  - No cursor or scroll synchronisation between Neovim and the browser;
+    the page scrolls only to the heading a clicked link led to.
+  - The page title stays that of the buffer the page was loaded for.
   - No agenda views; the preview shows the file as a document.
