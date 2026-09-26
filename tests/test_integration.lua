@@ -241,7 +241,7 @@ T["assets are sandboxed, so a scripted SVG cannot run in the preview origin"] = 
   write_bytes(base .. "/repo/notes/evil.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>')
   preview(note)
   local heads = {}
-  for _, p in ipairs({ "evil.svg", "pic.png" }) do
+  for _, p in ipairs({ "evil.svg", "pic.png", "note.org", "../../etc/passwd" }) do
     heads[p] = H.get(URL .. "asset?p=" .. p, { "-D", "-", "-o", "/dev/null" })
   end
   vim.fn.delete(base, "rf")

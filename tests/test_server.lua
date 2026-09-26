@@ -22,6 +22,8 @@ local T = MiniTest.new_set({
             return 'x()', 'text/javascript'
           elseif path == '/locked' then
             return '<svg/>', 'image/svg+xml', 200, { ['X-Content-Type-Options'] = 'nosniff' }
+          elseif path == '/split' then
+            return 'x', 'text/plain', 200, { ['X-Note'] = 'a\r\nX-Injected: yes' }
           end
         end })
       ]]):format(PORT))
@@ -58,6 +60,12 @@ T["handler may add response headers"] = function()
   eq(code, 200)
   eq(head:find("X-Content-Type-Options: nosniff\n", 1, true) ~= nil, true)
   eq(head:find("Content-Type: image/svg+xml\n", 1, true) ~= nil, true)
+end
+
+T["header values cannot split the response"] = function()
+  local head, code = H.get(URL .. "/split", { "-D", "-", "-o", "/dev/null" })
+  eq(code, 200)
+  eq(head:find("\nX-Injected:", 1, true), nil)
 end
 
 T["unknown path is 404"] = function()

@@ -18,7 +18,8 @@ local function respond(c, status, ctype, body, headers)
   end
   local extra = ""
   for name, value in pairs(headers or {}) do
-    extra = extra .. ("%s: %s\r\n"):format(name, value)
+    -- A line break would let a value start its own header or the body.
+    extra = extra .. ("%s: %s\r\n"):format((name:gsub("[\r\n]", "")), (value:gsub("[\r\n]", "")))
   end
   c:write(
     ("HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n"):format(
