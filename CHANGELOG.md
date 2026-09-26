@@ -19,6 +19,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   setting.
 - Math renders with KaTeX 0.18.9 (bundled). Rendered math survives live
   updates and re-renders only when its source changes.
+- `#+begin_src mermaid` blocks render as diagrams with Mermaid 12.0.0
+  (bundled). A diagram with an error keeps its last good version and shows
+  the message above it.
 - Citations via `--citeproc` and `#+bibliography:`; `csl` option for the
   citation style. pandoc reads `org+smart`.
 - Checkboxes in the preview are read-only.
