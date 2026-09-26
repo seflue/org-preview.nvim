@@ -1,16 +1,32 @@
 -- Minimal HTTP server on vim.uv: serves pages through an injected route
 -- handler and keeps `GET /events` open as a Server-Sent Events stream.
--- Routing lives in the caller so new routes (e.g. following org links to
--- other files) can be added without touching this module.
+-- Routing lives in the caller so new routes can be added without touching
+-- this module.
 --
--- Each TCP chunk is parsed as one request. Browsers on loopback send a GET
--- in a single packet, which is the only client this server is meant for.
+-- The page talks back with `POST /<type>` and a JSON object body: one
+-- message type per handler in opts.messages (e.g. open, jump). A new type
+-- is one more handler; the checks below cover every type.
+--
+-- A request is read until its headers are complete and, for a POST, its
+-- Content-Length body has arrived. Both are bounded.
 local uv = vim.uv
 local M = {}
 
-local state = { srv = nil, clients = {}, last_msgs = {}, allowed_hosts = {} }
+local state = { srv = nil, clients = {}, last_msgs = {}, allowed_hosts = {}, allowed_origins = {} }
 
-local reasons = { [200] = "200 OK", [403] = "403 Forbidden", [404] = "404 Not Found" }
+local max_head = 32 * 1024
+local max_body = 4096
+
+local reasons = {
+  [200] = "200 OK",
+  [400] = "400 Bad Request",
+  [403] = "403 Forbidden",
+  [404] = "404 Not Found",
+  [409] = "409 Conflict",
+  [411] = "411 Length Required",
+  [413] = "413 Content Too Large",
+  [415] = "415 Unsupported Media Type",
+}
 
 local function respond(c, status, ctype, body, headers)
   if c:is_closing() then
@@ -34,6 +50,15 @@ local function respond(c, status, ctype, body, headers)
   )
 end
 
+local function no_content(c)
+  if c:is_closing() then
+    return
+  end
+  c:write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n", function()
+    c:close()
+  end)
+end
+
 local function prune()
   for i = #state.clients, 1, -1 do
     if state.clients[i]:is_closing() then
@@ -42,33 +67,22 @@ local function prune()
   end
 end
 
-local function host_header(req)
-  for line in req:gmatch("\r\n([^\r\n]+)") do
+-- Header names lowercased; the first of repeated headers wins.
+local function parse_headers(head)
+  local headers = {}
+  for line in head:gmatch("\r\n([^\r\n]+)") do
     local name, value = line:match("^([^:]+):%s*(.-)%s*$")
-    if name and name:lower() == "host" then
-      return value:lower()
+    if name and not headers[name:lower()] then
+      headers[name:lower()] = value
     end
   end
+  return headers
 end
 
-local function on_request(c, req, handler)
-  -- DNS rebinding: a foreign page whose name re-resolves to 127.0.0.1 is
-  -- same-origin with us but still sends its own name as Host.
-  if not state.allowed_hosts[host_header(req) or ""] then
-    return respond(c, "403 Forbidden", "text/plain", "host not allowed")
-  end
-  local path = req:match("^GET (%S+)")
-  if not path then
-    return respond(c, "400 Bad Request", "text/plain", "GET only")
-  end
+local function on_get(c, path, handler)
   -- Browsers request it on every page load; a 204 keeps the console clean.
   if path == "/favicon.ico" then
-    if c:is_closing() then
-      return
-    end
-    return c:write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n", function()
-      c:close()
-    end)
+    return no_content(c)
   end
   if path == "/events" then
     c:write(
@@ -107,12 +121,96 @@ local function on_request(c, req, handler)
   end)
 end
 
---- Start listening. handler(path) returns the body or nil for 404, plus an
---- optional content type (default HTML), status (200, 403 or 404;
+local function on_post(c, path, body, messages)
+  vim.schedule(function()
+    local handler = messages[path:match("^/(%w+)$") or ""]
+    if not handler then
+      return respond(c, reasons[404], "text/plain", "not found")
+    end
+    local ok, msg = pcall(vim.json.decode, body)
+    -- An object decodes to a table with string keys; an array to a list.
+    if not ok or type(msg) ~= "table" or (next(msg) ~= nil and vim.islist(msg)) then
+      return respond(c, reasons[400], "text/plain", "JSON object expected")
+    end
+    local done, status, text = pcall(handler, msg)
+    if not done then
+      vim.notify("org-preview: " .. tostring(status), vim.log.levels.ERROR)
+      return respond(c, "500 Internal Server Error", "text/plain", "handler failed")
+    end
+    if not status then
+      return no_content(c)
+    end
+    respond(c, reasons[status] or "500 Internal Server Error", "text/plain", text or "")
+  end)
+end
+
+-- Handles the request in buf once it is complete. Returns true when done
+-- with it, false while more bytes are needed.
+local function on_request(c, buf, opts)
+  local head_end = buf:find("\r\n\r\n", 1, true)
+  if (head_end or #buf) > max_head then
+    respond(c, reasons[400], "text/plain", "request too large")
+    return true
+  end
+  if not head_end then
+    return false
+  end
+  local head = buf:sub(1, head_end - 1)
+  local headers = parse_headers(head)
+  -- DNS rebinding: a foreign page whose name re-resolves to 127.0.0.1 is
+  -- same-origin with us but still sends its own name as Host.
+  if not state.allowed_hosts[(headers.host or ""):lower()] then
+    respond(c, reasons[403], "text/plain", "host not allowed")
+    return true
+  end
+  local method, path = head:match("^(%u+) (%S+)")
+  if method == "GET" then
+    on_get(c, path, opts.handler)
+    return true
+  end
+  if method ~= "POST" then
+    respond(c, reasons[400], "text/plain", "GET or POST only")
+    return true
+  end
+  -- Any page in the browser can POST to a local port (CSRF), and simple
+  -- requests need no CORS preflight. The browser sets Origin on every
+  -- POST and a page cannot forge it, so only our own page gets through.
+  if not state.allowed_origins[(headers.origin or ""):lower()] then
+    respond(c, reasons[403], "text/plain", "origin not allowed")
+    return true
+  end
+  -- A JSON content type forces a preflight on cross-origin requests,
+  -- which this server never answers.
+  if not (headers["content-type"] or ""):lower():match("^application/json%f[^%w/]") then
+    respond(c, reasons[415], "text/plain", "application/json expected")
+    return true
+  end
+  local length = tonumber((headers["content-length"] or ""):match("^%d+$"))
+  if not length or headers["transfer-encoding"] then
+    respond(c, reasons[411], "text/plain", "Content-Length expected")
+    return true
+  end
+  if length > max_body then
+    respond(c, reasons[413], "text/plain", "body too large")
+    return true
+  end
+  local body = buf:sub(head_end + 4)
+  if #body < length then
+    return false
+  end
+  on_post(c, path, body:sub(1, length), opts.messages or {})
+  return true
+end
+
+--- Start listening. handler(path) answers a GET: the body or nil for 404,
+--- plus an optional content type (default HTML), status (200, 403 or 404;
 --- default 200) and table of extra response headers (name -> value).
+--- messages maps a message type to its handler: `POST /<type>` with a
+--- JSON object body calls it with the decoded object. It returns nothing
+--- (204) or a status and a plain-text reason.
 --- port 0 lets the OS pick a free one. Returns the bound port, or nil plus
 --- a message when the address cannot be bound.
----@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil, integer|nil, table<string, string>|nil) }
+---@param opts { host: string, port: integer, handler: fun(path: string): (string|nil, string|nil, integer|nil, table<string, string>|nil), messages: table<string, fun(msg: table): (integer|nil, string|nil)>|nil }
 ---@return integer|nil port, string|nil err
 function M.start(opts)
   if state.srv then
@@ -127,14 +225,21 @@ function M.start(opts)
       end
       local c = uv.new_tcp()
       srv:accept(c)
-      c:read_start(function(rerr, req)
-        if rerr or not req then
+      local buf, done = "", false
+      c:read_start(function(rerr, chunk)
+        if rerr or not chunk then
           if not c:is_closing() then
             c:close()
           end
           return
         end
-        on_request(c, req, opts.handler)
+        -- Reading goes on after the request (so a closed /events stream
+        -- is noticed), but further bytes are ignored.
+        if done then
+          return
+        end
+        buf = buf .. chunk
+        done = on_request(c, buf, opts)
       end)
     end)
   end
@@ -145,9 +250,11 @@ function M.start(opts)
   state.srv = srv
   local port = srv:getsockname().port
   local bound = opts.host:find(":", 1, true) and ("[" .. opts.host .. "]") or opts.host
-  state.allowed_hosts = {}
+  state.allowed_hosts, state.allowed_origins = {}, {}
   for _, name in ipairs({ bound, "127.0.0.1", "localhost" }) do
-    state.allowed_hosts[("%s:%d"):format(name:lower(), port)] = true
+    local host = ("%s:%d"):format(name:lower(), port)
+    state.allowed_hosts[host] = true
+    state.allowed_origins["http://" .. host] = true
   end
   return port
 end
@@ -155,12 +262,17 @@ end
 --- Send one SSE message (JSON-encoded so multi-line HTML fits one data: line).
 --- Without an event name it is a plain message, which the client treats as
 --- page content; a named event reaches the client's listener for that name.
+--- A late subscriber gets the last message of each event replayed, unless
+--- it was pushed with replay = false (a one-off, like a scroll request).
 ---@param payload any
 ---@param event string|nil
-function M.push(payload, event)
+---@param opts { replay: boolean|nil }|nil
+function M.push(payload, event, opts)
   prune()
   local msg = (event and ("event: " .. event .. "\n") or "") .. "data: " .. vim.json.encode(payload) .. "\n\n"
-  state.last_msgs[event or "message"] = msg
+  if not (opts and opts.replay == false) then
+    state.last_msgs[event or "message"] = msg
+  end
   for _, c in ipairs(state.clients) do
     c:write(msg)
   end

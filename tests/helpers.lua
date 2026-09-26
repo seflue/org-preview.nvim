@@ -23,4 +23,15 @@ function H.get(url, extra)
   return body or "", tonumber(code) or 0
 end
 
+--- Blocking HTTP POST of a JSON body from the test process. The Origin is
+--- the server's own unless `origin` says otherwise (false = no Origin).
+---@return string body, integer code
+function H.post(url, body, origin, extra)
+  local args = { "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", body }
+  if origin ~= false then
+    vim.list_extend(args, { "-H", "Origin: " .. (origin or url:match("^(https?://[^/]+)")) })
+  end
+  return H.get(url, vim.list_extend(args, extra or {}))
+end
+
 return H

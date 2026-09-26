@@ -25,7 +25,14 @@ local T = MiniTest.new_set({
           elseif path == '/split' then
             return 'x', 'text/plain', 200, { ['X-Note'] = 'a\r\nX-Injected: yes' }
           end
-        end })
+        end, messages = {
+          open = function(msg)
+            _G.opened = msg
+            if msg.target == 'shell:ls' then
+              return 403, 'link type not allowed'
+            end
+          end,
+        } })
       ]]):format(PORT))
     end,
     post_case = function()
@@ -119,6 +126,12 @@ T["late /events subscriber gets the last push of each event replayed"] = functio
   eq(body:find("neo", 1, true), nil)
 end
 
+T["a push without replay reaches only current subscribers"] = function()
+  child.lua([[server.push({ heading = 'Intro' }, 'reveal', { replay = false })]])
+  local body = H.get(URL .. "/events", { "-N" })
+  eq(body:find("reveal", 1, true), nil)
+end
+
 T["handler error yields 500, socket is not left open"] = function()
   local body, code = H.get(URL .. "/boom")
   eq(code, 500)
@@ -180,6 +193,118 @@ end
 T["loopback Host with another port is rejected"] = function()
   local _, code = H.get(URL .. "/", { "-H", "Host: 127.0.0.1:1" })
   eq(code, 403)
+end
+
+T["POST delivers a JSON message to its handler"] = function()
+  local body, code = H.post(URL .. "/open", '{"target":"file:a.org"}')
+  eq({ code, body }, { 204, "" })
+  eq(child.lua_get("_G.opened"), { target = "file:a.org" })
+end
+
+T["the localhost origin is accepted too"] = function()
+  local _, code =
+    H.post(URL .. "/open", '{"target":"x"}', "http://localhost:" .. PORT, { "-H", "Host: localhost:" .. PORT })
+  eq(code, 204)
+end
+
+T["a message handler may refuse with a status"] = function()
+  local body, code = H.post(URL .. "/open", '{"target":"shell:ls"}')
+  eq({ code, body }, { 403, "link type not allowed" })
+end
+
+T["POST without our Origin is refused before any handler runs"] = function()
+  for _, origin in ipairs({ false, "https://evil.example", "http://127.0.0.1:1", "null" }) do
+    local body, code = H.post(URL .. "/open", '{"target":"file:a.org"}', origin)
+    eq({ origin, code, body }, { origin, 403, "origin not allowed" })
+  end
+  eq(child.lua_get("_G.opened"), vim.NIL)
+end
+
+T["POST with a foreign Host is refused"] = function()
+  local _, code = H.post(URL .. "/open", '{"target":"x"}', nil, { "-H", "Host: evil.example" })
+  eq(code, 403)
+  eq(child.lua_get("_G.opened"), vim.NIL)
+end
+
+T["POST needs a JSON content type"] = function()
+  -- text/plain is what a cross-site form or fetch may send without a preflight.
+  local _, code = H.get(URL .. "/open", {
+    "-X",
+    "POST",
+    "-H",
+    "Origin: " .. URL,
+    "-H",
+    "Content-Type: text/plain",
+    "--data-binary",
+    '{"target":"x"}',
+  })
+  eq(code, 415)
+  eq(child.lua_get("_G.opened"), vim.NIL)
+end
+
+T["POST bodies are bounded"] = function()
+  local _, code = H.post(URL .. "/open", '{"target":"' .. ("x"):rep(5000) .. '"}')
+  eq(code, 413)
+  eq(child.lua_get("_G.opened"), vim.NIL)
+end
+
+T["POST needs a Content-Length"] = function()
+  local _, code = H.post(URL .. "/open", '{"target":"x"}', nil, { "-H", "Transfer-Encoding: chunked" })
+  eq(code, 411)
+  eq(child.lua_get("_G.opened"), vim.NIL)
+end
+
+T["oversized request heads are refused"] = function()
+  local _, code = H.get(URL .. "/", { "-H", "X-Big: " .. ("x"):rep(40000) })
+  eq(code, 400)
+end
+
+T["POST bodies must be a JSON object"] = function()
+  for _, bad in ipairs({ "not json", '"a string"', "[1]" }) do
+    local _, code = H.post(URL .. "/open", bad)
+    eq({ bad, code }, { bad, 400 })
+  end
+  eq(child.lua_get("_G.opened"), vim.NIL)
+end
+
+T["POST to an unknown message type is 404"] = function()
+  local _, code = H.post(URL .. "/scroll", "{}")
+  eq(code, 404)
+  _, code = H.post(URL .. "/", "{}")
+  eq(code, 404)
+end
+
+T["a POST body sent after its headers is awaited"] = function()
+  local body = '{"target":"late"}'
+  local head = table.concat({
+    "POST /open HTTP/1.1",
+    "Host: 127.0.0.1:" .. PORT,
+    "Origin: " .. URL,
+    "Content-Type: application/json",
+    "Content-Length: " .. #body,
+    "",
+    "",
+  }, "\r\n")
+  local tcp = vim.uv.new_tcp()
+  local reply = ""
+  tcp:connect("127.0.0.1", PORT, function()
+    tcp:read_start(function(_, chunk)
+      if chunk then
+        reply = reply .. chunk
+      end
+    end)
+    tcp:write(head, function()
+      vim.defer_fn(function()
+        tcp:write(body)
+      end, 200)
+    end)
+  end)
+  vim.wait(3000, function()
+    return reply ~= ""
+  end)
+  tcp:close()
+  eq(reply:match("^HTTP/1.1 (%d+)"), "204")
+  eq(child.lua_get("_G.opened"), { target = "late" })
 end
 
 return T
