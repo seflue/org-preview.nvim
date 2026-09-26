@@ -126,8 +126,10 @@ ul.task-list input[type="checkbox"]:disabled {
   white-space: pre-wrap;
 }
 
-/* A rendered diagram opens in the fullscreen overlay on click. */
+/* A rendered diagram sits centred and opens in the fullscreen overlay on click. */
 pre.mermaid > svg {
+  display: block;
+  margin-inline: auto;
   cursor: zoom-in;
 }
 pre.mermaid:has(> svg):hover {
