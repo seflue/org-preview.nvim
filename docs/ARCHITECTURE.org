@@ -1,0 +1,499 @@
+:PROPERTIES:
+:ID: 2ca6b5b9-aaea-4a9d-8b0e-05f62a547ad3
+:END:
+#+title: org-preview.nvim architecture
+
+This document describes how the code on =main= works. It is meant to be
+read in the preview itself: every diagram is a =mermaid= source block and
+goes through the same pipeline as any other Org file.
+
+* Overview
+
+org-preview.nvim shows the current Org buffer as HTML in a browser tab and
+updates the tab on every edit. The buffer does not need to be saved.
+
+The core idea is a pipe with four stations. Neovim hands the buffer text to
+pandoc, pandoc returns an HTML fragment, a small HTTP server inside Neovim
+pushes that fragment to the browser over Server-Sent Events (SSE), and a
+script in the page patches the DOM in place. There is no Node or Python
+process. The server runs on =vim.uv= in the Neovim process, and the only
+external program is the converter.
+
+The way back is small: a click on an Org link in the page, and the
+browser's Back and Forward, reach Neovim as a =POST=. Neovim opens the
+target, and the preview follows whichever Org or markdown buffer is active.
+
+What the plugin exchanges with the programs and files around it. The
+image files are those below the asset root, see HTTP server and security.
+
+#+begin_src mermaid
+flowchart BT
+  pandoc["pandoc"]
+  files[("image files")]
+  nvim["Neovim with the plugin"]
+  browser["Browser tab"]
+  pandoc <-->|Org text, HTML fragment| nvim
+  files -->|images| nvim
+  nvim -->|page, SSE /events, assets| browser
+  browser -->|POST /open, /jump| nvim
+#+end_src
+
+* Modules
+
+Who calls whom during one render. =init.lua= makes every call, in the
+numbered order, and gets each result back; double arrows are such round
+trips. Only =backends.lua= talks to pandoc, and only the builtin pandoc
+backend does; a custom backend with a =render= function replaces step 2.
+Serving the page and image files on request is in the table below.
+
+#+begin_src mermaid
+flowchart TB
+  init["init.lua: debounce, newest render only"]
+  backends["backends.lua"]
+  pandoc["pandoc"]
+  page["page.lua: read-only checkboxes"]
+  asset["asset.lua: img src to /asset"]
+  server["server.lua: SSE push"]
+  init <-->|1: buffer lines, HTML| backends
+  backends <-->|2: Org text, HTML| pandoc
+  init <-->|3: HTML fragment| page
+  init <-->|4: HTML fragment| asset
+  init -->|5: HTML fragment| server
+#+end_src
+
+| File                          | Responsibility                                                                                                                                                                                  |
+|-------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| =plugin/org-preview.lua=      | Defines =:OrgPreview=, =:OrgPreviewToggle=, =:OrgPreviewStop=, =:OrgPreviewMermaidToggle= and =:OrgPreviewFollowToggle=. Each command requires =org-preview= lazily, so startup loads nothing else.                                                     |
+| =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment, generation counter, timer, two augroups, port, Mermaid style, follow switch, pending reveal). Registers the autocmds, debounces, runs renders, follows the active buffer, routes HTTP paths and handles the page's messages =open= and =jump=. |
+| =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
+| =lua/org-preview/page.lua=    | =build()= assembles the full page: stylesheets, the Mermaid style on =<body>=, =<main>=, the overlay =<dialog>= and the client script, which also sends link clicks and Back/Forward to Neovim. =fragment()= makes checkboxes read-only. |
+| =lua/org-preview/server.lua=  | HTTP server on =vim.uv=. Checks the Host header, answers =/favicon.ico= and =/events= itself, and passes every other GET to the handler that =init.lua= injects. Checks each =POST /<type>= and calls the message handler for that type. Broadcasts SSE messages, plain or named. |
+| =lua/org-preview/links.lua=   | The allowlist of link targets (=parse()=), the search inside a file (=find()=), heading titles, and the check that a file link stays below the project root. Only reads, runs nothing. |
+| =lua/org-preview/orgmode.lua= | Adapter to nvim-orgmode: =find_id()= looks an =id:= up in its file index.                                                                                                       |
+| =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves image files below the asset root. =root()= and =inside()= are shared with =links.lua=.                                  |
+| =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, and whether nvim-orgmode is there for =id:= links.                                           |
+| =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. |
+| =templates/pandoc.html=       | pandoc template: the table of contents, then the body. No =<html>= or =<head>=, so pandoc emits a fragment.                                                                                     |
+
+* Render pipeline
+
+Five buffer events trigger a render: =TextChanged=, =TextChangedI=,
+=InsertLeave=, =BufReadPost= and =FileChangedShellPost=. =start()= also
+renders once, without the timer. Each event restarts one =vim.uv= timer
+(=debounce_ms=, default 300). The timer callback runs in a fast event
+context, so it goes through =vim.schedule_wrap= before touching buffers.
+
+=render()= increments =state.generation= and captures the new value. It
+then runs pandoc asynchronously with the buffer lines on stdin. The working
+directory is the file's directory if it exists, so relative paths such as
+=#+bibliography:= resolve next to the file. Renders can finish out of
+order. When one finishes, it publishes only if its generation is still the
+newest and the server still runs. Anything else is dropped.
+
+One successful render, from keystroke to patched page. The text around
+the diagram covers stale and failed runs.
+
+#+begin_src mermaid
+sequenceDiagram
+  participant B as Buffer
+  participant I as init.lua
+  participant P as pandoc
+  participant S as server
+  participant C as Browser client
+  B->>I: TextChanged
+  I->>I: restart timer, wait debounce_ms
+  I->>I: generation + 1
+  I->>P: buffer lines on stdin
+  P-->>I: HTML fragment
+  I->>I: page.fragment, then asset.rewrite
+  I->>S: push fragment
+  S->>C: SSE data line, JSON string
+  C->>C: morphdom patches main
+  C->>C: re-render changed math and diagrams
+#+end_src
+
+pandoc runs with =-f org+smart -t html5 --standalone --toc --katex
+--citeproc=, the Lua filter and the custom template. =--standalone= is
+there so the template applies. The template itself emits no document
+shell. =--katex= leaves math as TeX in =span.math= for the client.
+Source blocks keep their text verbatim, so =org+smart= does not touch
+diagram code. A markdown buffer is read with =-f gfm= instead; everything
+else stays the same, the filter included.
+
+A failed run (non-zero exit, or =vim.system= unable to spawn) reaches
+=render()= as an error string. The page keeps its last good content, and
+Neovim shows each distinct error once instead of on every keystroke.
+
+=server.push()= JSON-encodes the payload so multi-line HTML fits into one
+=data:= line. A push without an event name is a plain message, which the
+client treats as page content. A named event reaches the client's listener
+for that name: =mermaid= (see Mermaid rendering) and =reveal= (see Links and
+following). The server keeps the last message per event name and replays
+all of them to every client that connects to =/events= later, including a
+tab that reconnects after a restart. A push with ~replay = false~ is left
+out of that: =reveal= is a one-off, and a page loaded later starts at the
+top.
+
+* HTTP server and security
+
+The server binds to =127.0.0.1= by default. With =port = 0= the OS picks a
+port on the first start. =init.lua= remembers it, so a tab that is still
+open reconnects after =:OrgPreviewStop= and a new =:OrgPreview=. If another
+process took the port meanwhile, the server picks a fresh one.
+
+The server reads a request until its headers are complete, and for a
+=POST= until its =Content-Length= body has arrived. A head over 32 KiB
+answers 400. Bytes after the request are ignored, and every response except
+the SSE stream closes the connection.
+
+The Host check comes first, then the method decides. A GET is routed by
+its path, a POST passes four more checks before a message handler sees it.
+Dashed edges are rejections.
+
+#+begin_src mermaid
+flowchart TB
+  host["Host check"]
+  host -.->|other host| r403["403"]
+  host -->|allowed host| method["method"]
+  method -->|GET| route["route by path"]
+  method -.->|other method| r400["400"]
+  method -->|POST| checks["POST checks"]
+  checks -->|JSON object| msg["message handler"]
+#+end_src
+
+=server.lua= answers =/favicon.ico= and =/events= itself. Every other GET,
+and every POST that passes its checks, goes through =vim.schedule= to a
+handler in =init.lua=, since the handlers touch buffers.
+
+| Request                   | Answered by   | Checks                                                                              | Response                                                           |
+|---------------------------+---------------+-------------------------------------------------------------------------------------+--------------------------------------------------------------------|
+| =GET /favicon.ico=        | =server.lua=  | none                                                                                | 204                                                                |
+| =GET /events=             | =server.lua=  | none                                                                                | SSE stream, starts with the last message per event name            |
+| =GET /=                   | =page.build=  | none                                                                                | 200 page                                                           |
+| =GET /vendor/x=, =/style/x= | =init.lua=  | =.js=, =.css= or =.woff2=; every path segment safe                                  | 200 file from =assets/=, else 404                                  |
+| ~GET /asset?p=path~       | =asset.serve= | buffer has a file name; path inside the root by name, then by realpath; image type | 200 image; 403 outside the root or not an image; 404 otherwise    |
+| =GET= anything else       | =init.lua=    | none                                                                                | 404                                                                |
+| =POST /<type>=            | message handler for =<type>= | =Origin=, =Content-Type=, =Content-Length=, body size, JSON object       | 204 or the handler's status; 403, 415, 411, 413, 400 on a failed check; 404 for an unknown type |
+
+Two message types exist, both in =init.lua=: =open= follows a link and
+=jump= walks the jumplist, see Links and following. A handler returns
+nothing for 204, or a status and a reason.
+
+Notes on each check:
+
+- *Host header.* The allowed set is =<bound host>:<port>=, =127.0.0.1:<port>=
+  and =localhost:<port>=, lowercased, with brackets around an IPv6 host.
+  This blocks DNS rebinding: a foreign page whose name re-resolves to
+  127.0.0.1 is same-origin with the preview, but its requests still carry
+  its own name in =Host=. The check runs before routing, so it covers =/=,
+  =/events= and =/asset=, the routes that return file content, and every
+  POST.
+- *Origin.* Any page open in the browser can send a simple POST to a local
+  port (CSRF) without a CORS preflight. The browser sets =Origin= on every
+  POST, and a page cannot forge it, so only the preview page itself passes.
+  The allowed origins are the allowed hosts with =http://= in front.
+- *POST body.* =Content-Type= must be =application/json=, which would force
+  a preflight on a cross-origin request; the server never answers one. A
+  =Content-Length= is required and =Transfer-Encoding= is refused (411). The
+  body may be at most 4 KiB (413) and must decode to a JSON object (400).
+- *Static files.* =/vendor/= and =/style/= serve from =assets/=. Only
+  =.js=, =.css= and =.woff2= are served, and every path segment must start
+  with a letter, digit or underscore. That rules out =..= and dotfiles.
+- *Asset root.* The root is the git root of the previewed file, or its
+  directory outside a repository. =p= is relative to the file's directory
+  or absolute. The path is checked twice, by name after normalizing and
+  again after =fs_realpath= on both sides. A symlink inside the root
+  therefore cannot point out of it. Only regular files with an image
+  extension are served (png, jpg, gif, svg, webp, avif, apng, bmp, ico).
+- *Response headers.* Every 200 and 403 from =/asset= carries
+  =Content-Security-Policy: sandbox= and =X-Content-Type-Options: nosniff=.
+  An SVG opened as a page instead of through =<img>= would otherwise run
+  its scripts in the preview origin and could read =/events=.
+- *Header injection.* =respond()= strips CR and LF from every extra header
+  name and value, so a value cannot start its own header or the body.
+
+=asset.rewrite()= runs on each fragment before the push. It changes the
+=src= of every =<img>= that names a local file to ~/asset?p=<encoded
+path>~. It first decodes HTML entities and strips a =file://= prefix.
+Sources with a URL scheme, a leading =//= or a leading =#= stay as they
+are. The page lives at =/=, so without this rewrite a relative =src= would
+resolve against the server instead of the file.
+
+A missing file answers 404 and an existing non-image answers 403, so a page
+that passes the Host check can probe whether a file exists. The backlog
+item for this route (orgpreview-0012) lists it as an open decision.
+
+* Browser side
+
+=page.build()= emits the shell once per page load: stylesheets,
+=<main id="org-preview-root">= with the current fragment, the overlay
+=<dialog>= and the client script. After that the page receives only SSE
+messages, and sends only the POSTs described under Links and following.
+
+** Rendered nodes survive live updates
+
+The client keeps a =renderers= array. Each entry names a node the backend
+emits and a function that rewrites that node's contents in place:
+
+| Selector      | Renderer                                              |
+|---------------+-------------------------------------------------------|
+| =span.math=   | =katex.render=, display mode if the node has =display= |
+| =pre.mermaid= | =renderDiagram=, Mermaid 12                           |
+
+When a renderer runs, it stores the backend HTML of the node in
+=data-org-preview-src=. The next SSE message still contains the source,
+not the rendered output. A plain morphdom patch would reset every rendered
+node on every keystroke. =onBeforeElUpdated= prevents that:
+
+- The stored source equals the new backend node: skip the node.
+- The source changed: skip the node too, queue it, and after the patch call
+  its renderer with the new source. The node shows its old output until the
+  renderer replaces it.
+- Everything else goes to morphdom as usual. A =<details>= keeps its =open=
+  state, since the backend never emits =open=.
+
+After each patch, =renderNew()= renders every matching node that has no
+=data-org-preview-src= yet, which covers nodes that appeared with this
+update.
+
+** Mermaid rendering
+
+Mermaid is initialized with =startOnLoad: false=, =securityLevel: 'strict'=
+and =suppressErrorRendering: true=. The previewed file may come from
+someone else, so labels are sanitized and click handlers are off. The theme
+(=dark= or =default=) follows =prefers-color-scheme= once, at page load. A
+switch of the OS theme takes effect on the next page load.
+
+The =mermaid_style= option picks the layout and look. =classic=, the
+default, sets =layout: dagre= and =look: classic=. =modern= passes nothing
+and keeps Mermaid 12's defaults (ELK layout, neo look). =page.build()= writes the style
+as JSON into =data-org-preview-mermaid= on =<body>=, and the client merges
+it into every =mermaid.initialize()= call. =:OrgPreviewMermaidToggle=
+flips the style in Neovim and pushes it as a named =mermaid= SSE event. The
+page then initializes Mermaid again and renders every diagram from its
+stored =data-org-preview-src=. An event with the style the page already
+has does nothing. The toggle lasts until the next =setup()=, which resets it
+to the option and pushes that.
+
+=renderDiagram= renders offscreen and swaps the SVG in only on success. A
+=WeakMap= records the newest render id per node, and a render that finishes
+after a newer one started for the same node is discarded. The SVG goes
+through =DOMParser= before insertion, so a =<script>= in it stays inert.
+Mermaid can leave a scratch node in =<body>= when a render fails, so the
+client removes it in a =finally=.
+
+On an error, the node keeps its previous output, which is the last good SVG
+or the plain source before the first success. A
+=div.org-preview-diagram-error= with the message goes above it and stays
+until the next successful render.
+
+What a diagram node shows after each render. A render starts when the node
+appears, when its source changes, or when the Mermaid style switches. A
+node with unchanged source is skipped by morphdom and not rendered again.
+A node starts as source text when the backend emits a =pre.mermaid=, and
+is gone when its block is removed.
+
+| Render   | Before the first success | After a success            |
+|----------+--------------------------+----------------------------|
+| succeeds | SVG                      | new SVG                    |
+| fails    | source text, error above | last good SVG, error above |
+
+** Fullscreen overlay
+
+A click on a rendered diagram (a =pre.mermaid= with an =svg= child, not on
+a link inside it) opens a copy of the SVG in =<dialog
+id="org-preview-overlay">=. The dialog sits after =<main>=, so morphdom
+never patches or removes it. The copy is a snapshot taken on open: live
+updates change the diagram in the page but leave an open view alone.
+
+- The wheel zooms around the cursor by changing the copy's =viewBox=. The
+  zoom stays between 1/4 and 40 times the fitted scale.
+- A drag with the primary button pans. Each move applies the step since the
+  last event, so zooming mid-drag holds the position.
+- /Fit/ restores the initial =viewBox=. /Download SVG/ saves the diagram as
+  rendered in the page, named =diagram-<n>.svg= by its position.
+- /Close/, Esc or a click on the backdrop closes the view. A drag that
+  starts on the stage and ends on the backdrop does not close it.
+
+* Links and following
+
+** Following the active buffer
+
+A =BufEnter= autocmd in the =org-preview= augroup hands every entered buffer
+to =follow()=. It ignores the previewed buffer, buffers with a =buftype=
+(help, terminals) and file types other than =org= and =markdown=. Then the
+=on_navigate(bufnr, filetype)= hook runs, if set; =true= means the hook took
+the buffer over and the preview stays. Last, =backends.get()= resolves the
+backend for the file type. A custom backend refuses markdown, and the
+buffer is then skipped without a message. Otherwise =preview()= points the
+state at the buffer, recreates the =org-preview-buffer= augroup with the
+render and =BufUnload= autocmds on it, and renders.
+
+The =follow= option turns this on or off. =:OrgPreviewFollowToggle= flips
+it until the next =setup()=; switched on, it follows the current buffer
+right away.
+
+** A link click
+
+The filter gives every link the browser cannot follow a =data-org-link=
+attribute with the Org target. Web links (=http=, =https=, =mailto=),
+=#anchors= and =//= links stay plain. pandoc drops the =file:= prefix, so
+a target without a scheme is a file link and gets it back. For such a link
+the =#fragment= goes and =%XX= escapes are decoded, as markdown links are
+URLs. The Org reader turns
+=[[*Heading]]= into a span, which the filter makes a link again.
+
+One followed link, from the click to the scrolled page:
+
+#+begin_src mermaid
+sequenceDiagram
+  participant P as Page
+  participant S as server.lua
+  participant I as init.lua
+  participant L as links.lua
+  P->>S: POST /open, target
+  S->>I: open_link, after the checks
+  I->>L: parse, resolve_path, find
+  L-->>I: file and line
+  I->>I: jump in the previewed window
+  S-->>P: 204
+  P->>P: history entry
+  I->>S: fragment, then reveal
+  S->>P: SSE fragment, then reveal
+  P->>P: scroll to the heading
+#+end_src
+
+=links.parse()= is the allowlist. It accepts =id:<id>=, =*heading= and
+=#custom-id= in the same file, and =file:<path>[::<search>]=. Everything
+else, =shell:= and =elisp:= included, answers 403 with a message in Neovim.
+A target is at most 1024 bytes without control characters.
+
+- *id: links.* =orgmode.find_id()= asks nvim-orgmode's file index for the
+  file or heading with that =ID= property. It uses only the two property
+  queries, not nvim-orgmode's own link following, which would try every
+  registered link type. A missing or duplicate id answers 404, and so does
+  a missing nvim-orgmode.
+- *File links.* =links.resolve_path()= resolves the path against the
+  linking file and requires an existing regular file below its project
+  root, by realpath. That is the root =/asset= uses (=asset.root()=).
+- *Searches.* =links.find()= takes =*heading=, =#custom-id= (the heading
+  above the property), a line number, or text: a =<<target>>=, then a
+  heading title, then the first occurrence. A miss answers 404.
+
+=open_link()= then records the heading above the target line in
+=state.reveal=. In the window that shows the previewed buffer, or the
+current one, it sets the jump mark (=m'=), switches the window to the
+target buffer and moves the cursor. A switch the window refuses answers
+409. The switch
+fires =BufEnter=, the preview follows, and its render pushes the fragment
+and then a =reveal= event with the heading, or =null= for the top. A link
+inside the previewed buffer renders once more just for the reveal. When
+the buffer is not followed (=follow= off, or =on_navigate= took it), the
+reveal is dropped. The page finds the heading by its text, with priority
+cookies, tags and emphasis markers left out on both sides.
+
+** Back and Forward
+
+Each followed link adds a browser history entry with a position counter
+=orgPreview=. On =popstate= the page sends the difference to the entry it
+came from as =POST /jump= with a =delta=, and Neovim runs that many =C-o=
+(negative) or =C-i= in the previewed window. The preview follows the
+buffer the jump lands in. =jump= takes a nonzero integer up to 100, else
+400. Entries without the counter, such as =#anchors= inside the page,
+stay the browser's own. Jumps made in Neovim add no browser history.
+
+* Preview lifecycle
+
+One Neovim instance has at most one server and previews one buffer at a
+time. =:OrgPreview= in another buffer keeps the server and switches the
+previewed buffer: it recreates both augroups, clears the fragment, pushes
+the current Mermaid style and renders. Following another buffer switches
+the same way, without the style push. The style push matters for a tab that
+stayed open while the server was down and the style was toggled. The browser opens (=vim.ui.open=, if =open= is set) only when
+=start()= actually started the server.
+
+The states of one preview, and the events that move it between them.
+Edits, reloads, following another buffer and =:OrgPreview= in another
+buffer keep it in Previewing.
+
+#+begin_src mermaid
+stateDiagram-v2
+  [*] --> Stopped
+  Stopped --> Previewing: OrgPreview, OrgPreviewToggle
+  Previewing --> UnloadCheck: BufUnload
+  UnloadCheck --> Previewing: buffer loaded again
+  UnloadCheck --> Stopped: buffer stays unloaded
+  Previewing --> Stopped: OrgPreviewStop, OrgPreviewToggle, VimLeavePre
+#+end_src
+
+=:e!= unloads and reloads the same buffer. It fires =BufUnload= but no
+=TextChanged=. The =BufUnload= handler therefore defers its decision with
+=vim.schedule=, and stops the preview only if the buffer is still the
+previewed one and still not loaded by then. =BufReadPost= then renders the
+reloaded text. =FileChangedShellPost= covers a reload after the file was
+written outside Neovim.
+
+=stop()= stops and closes the timer, deletes both augroups, closes every SSE
+client and the listening socket, and clears the buffer, backend, fragment,
+last error and pending reveal. The remembered port survives, and so do the
+Mermaid style and follow switches. A render still in flight
+finds =server.running()= false and publishes nothing.
+
+* Assets and vendoring
+
+The page loads nothing from a CDN except the configured stylesheets. The
+default is water.css from jsDelivr, so the preview without network falls
+back to the plugin's own styles.
+
+=assets/vendor/VERSIONS= pins every third-party file, one per line:
+=<package>@<version> <path in the npm package> [<target>]=. =just vendor=
+(=scripts/vendor.sh=) downloads each file from jsDelivr into
+=assets/vendor/=. It writes to a =.part= file first, so a failed download
+leaves the old file in place. Targets carry no version, so a version bump
+changes =VERSIONS= and the vendored files but no code. The pinned set is
+morphdom 2.7.8, KaTeX 0.18.9 (script, stylesheet, woff2 fonts) and
+Mermaid 12.0.0, each with its license.
+
+=just highlight-css= (=scripts/highlight-css.sh=) generates
+=assets/style/highlight.css=. pandoc emits highlighting CSS for one style
+per run, so the script runs it twice (=pygments= for light, =breezedark=
+for dark) and wraps each result in a =prefers-color-scheme= media query.
+That happens once at development time, not on every render.
+
+The page links stylesheets in this order, so later ones override earlier
+ones:
+
+1. =/vendor/katex.min.css=
+2. =/style/highlight.css=
+3. =/style/org.css= (TODO keywords, priorities, tags, callout blocks,
+   diagram error and overlay)
+4. every URL in the =css= option, water.css by default
+
+* Planned
+
+One backlog item is planned on top of the existing channels. The details
+follow =memories/backlog.org= as of 2026-09-26. Dashed boxes and lines in
+the diagram are planned.
+
+*orgpreview-0002, scroll sync* (state REFINE). Both directions. Neovim to
+browser listens to =CursorMoved= and =WinScrolled= and pushes over SSE,
+where ~replay = false~ already exists for one-off events like a scroll.
+Browser to Neovim is one more message type, =POST /scroll=, on the channel
+that =open= and =jump= use: one more handler in =init.lua=, the server
+checks stay as they are. Stable DOM nodes come from the morphdom rendering
+(orgpreview-0009, done). The backlog does not settle how a scroll position
+maps to a source line.
+
+Scroll sync, one column per direction:
+
+#+begin_src mermaid
+flowchart TB
+  scrollb["reader scrolls the page"]
+  win["Neovim window scrolls"]
+  cursor["CursorMoved, WinScrolled"]
+  view["page scrolls to the cursor"]
+  scrollb -.->|POST /scroll| win
+  cursor -.->|SSE scroll position| view
+  classDef planned stroke-dasharray: 5 5
+  class scrollb,win,cursor,view planned
+#+end_src
