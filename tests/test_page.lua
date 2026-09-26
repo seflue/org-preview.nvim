@@ -43,7 +43,7 @@ T["build loads mermaid for diagram rendering"] = function()
 end
 
 local function mermaid_config(html)
-  local attr = html:match('<body data%-org%-preview%-mermaid="([^"]*)">')
+  local attr = html:match(' data%-org%-preview%-mermaid="([^"]*)">')
   return attr and vim.json.decode((attr:gsub("&quot;", '"'):gsub("&amp;", "&")))
 end
 
@@ -53,7 +53,7 @@ T["build hands the mermaid style to the client"] = function()
   -- modern keeps mermaid's own defaults (ELK layout, neo look).
   local modern = page.build({ title = "t", css = {}, fragment = "", mermaid_style = "modern" })
   -- An object, not an array: the client spreads it into mermaid's config.
-  eq(modern:find('<body data-org-preview-mermaid="{}">', 1, true) ~= nil, true)
+  eq(modern:find(' data-org-preview-mermaid="{}">', 1, true) ~= nil, true)
 end
 
 T["client switches the mermaid style on a mermaid event"] = function()
@@ -69,6 +69,14 @@ T["build puts the diagram overlay outside main"] = function()
   eq(overlay ~= nil, true)
   -- morphdom patches only <main>; live updates must not touch an open overlay.
   eq(html:find("</main>", 1, true) < overlay, true)
+end
+
+T["build puts the TOC toggle outside main"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  local toggle = html:find('<button type="button" id="org-preview-toc-toggle"', 1, true)
+  eq(toggle ~= nil, true)
+  -- morphdom patches only <main>; an update must not reset the toggle.
+  eq(html:find("</main>", 1, true) < toggle, true)
 end
 
 T["fragment makes checkboxes read-only"] = function()

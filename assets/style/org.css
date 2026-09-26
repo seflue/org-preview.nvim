@@ -184,3 +184,36 @@ pre.mermaid:has(> svg):hover {
   width: 100%;
   height: 100%;
 }
+
+/* Table of contents: above the text, or in a fixed sidebar while the toggle
+   is on. The toggle shows only on pages that have a TOC. */
+#org-preview-toc-toggle {
+  display: none;
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1;
+  margin: 0;
+}
+body:has(#TOC) #org-preview-toc-toggle {
+  display: block;
+}
+body.org-preview-toc-sidebar:has(#TOC) {
+  padding-left: calc(18rem + 1.5rem);
+}
+body.org-preview-toc-sidebar #TOC {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 18rem;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 3rem 1rem 1rem;
+  border-right: 1px solid var(--border, #dbdbdb);
+  background: var(--background-body, Canvas);
+  font-size: 0.9em;
+}
+body.org-preview-toc-sidebar #TOC ul {
+  padding-left: 1.2em;
+}

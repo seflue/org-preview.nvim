@@ -176,6 +176,18 @@ es.addEventListener('reveal', e => {
     if (headingText(copy.textContent) === want) return h.scrollIntoView();
   }
 });
+// The table of contents sits in a sidebar or, toggled, above the text. The
+// page starts with the sidebar; a choice to turn it off outlives a reload
+// while storage is available.
+const tocToggle = document.getElementById('org-preview-toc-toggle');
+const setTocSidebar = on => {
+  document.body.classList.toggle('org-preview-toc-sidebar', on);
+  tocToggle.setAttribute('aria-pressed', on);
+  try { localStorage.setItem('org-preview-toc-sidebar', on ? '1' : ''); } catch {}
+};
+try { if (localStorage.getItem('org-preview-toc-sidebar') === '') setTocSidebar(false); } catch {}
+tocToggle.addEventListener('click', () =>
+  setTocSidebar(!document.body.classList.contains('org-preview-toc-sidebar')));
 // Fullscreen view of one diagram: a copy of its SVG taken on open, so live
 // updates leave an open view alone. Zoom and pan move the copy's viewBox;
 // the download is the diagram as rendered.
@@ -264,6 +276,10 @@ stage.addEventListener('pointerdown', e => {
 });
 </script>]]
 
+-- Outside <main>, so morphdom keeps it. Shown only when the page has a TOC.
+local toc_toggle = [[
+<button type="button" id="org-preview-toc-toggle" aria-pressed="true">Contents</button>]]
+
 -- A <dialog> outside <main>, so morphdom never patches or removes it.
 local overlay = [[
 <dialog id="org-preview-overlay" aria-label="Diagram">
@@ -296,12 +312,13 @@ function M.build(opts)
     "<title>" .. M.escape(opts.title) .. "</title>",
     table.concat(links, "\n"),
     "</head>",
-    ('<body data-org-preview-mermaid="%s">'):format(
+    ('<body class="org-preview-toc-sidebar" data-org-preview-mermaid="%s">'):format(
       M.escape(vim.json.encode(M.mermaid_styles[opts.mermaid_style or "classic"]))
     ),
     '<main id="org-preview-root">',
     opts.fragment,
     "</main>",
+    toc_toggle,
     overlay,
     client_script,
     "</body></html>",
