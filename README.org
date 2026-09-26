@@ -34,7 +34,7 @@ rendered on every change, unsaved, and pushed to the open tab.
 {
   "seflue/org-preview.nvim",
   ft = "org",
-  cmd = { "OrgPreview", "OrgPreviewToggle", "OrgPreviewStop" },
+  cmd = { "OrgPreview", "OrgPreviewToggle", "OrgPreviewStop", "OrgPreviewMermaidToggle" },
   opts = {},
 }
 #+end_src
@@ -56,6 +56,8 @@ require("org-preview").setup({})
 - =:OrgPreviewStop= — stop the server (also runs on =BufUnload= and
   =VimLeavePre=); the next =:OrgPreview= reuses the same port, so open
   tabs reconnect
+- =:OrgPreviewMermaidToggle= — switch diagrams between the modern (ELK,
+  neo) and the classic (dagre) Mermaid style; the open page redraws them
 - =:checkhealth org-preview= — verify pandoc and the Neovim version
 
 * Configuration

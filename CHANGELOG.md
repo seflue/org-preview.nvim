@@ -24,6 +24,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the message above it.
 - Clicking a diagram opens it fullscreen: the wheel zooms, dragging pans,
   and it downloads as `.svg`. Live updates leave the open view alone.
+- `mermaid_style` option: `"classic"` (dagre layout, classic look, the
+  default) or `"modern"` (Mermaid 12's ELK layout and neo look).
+  `:OrgPreviewMermaidToggle` switches between them; an open page re-renders
+  its diagrams without a reload.
 - Citations via `--citeproc` and `#+bibliography:`; `csl` option for the
   citation style. pandoc reads `org+smart`.
 - Checkboxes in the preview are read-only.

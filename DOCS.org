@@ -24,7 +24,7 @@
    {
      "seflue/org-preview.nvim",
      ft = "org",
-     cmd = { "OrgPreview", "OrgPreviewToggle", "OrgPreviewStop" },
+     cmd = { "OrgPreview", "OrgPreviewToggle", "OrgPreviewStop", "OrgPreviewMermaidToggle" },
      opts = {},
    }
    #+end_src
@@ -49,6 +49,10 @@
   - =:OrgPreviewStop= — stop the server, drop the autocmds. Runs on its own
     when the buffer unloads or Neovim exits. The port stays reserved for
     this Neovim instance and is reused by the next =:OrgPreview=.
+  - =:OrgPreviewMermaidToggle= — switch diagrams between the =modern= and
+    the =classic= =mermaid_style=. An open page redraws its diagrams in
+    place, and later page loads use the new style. The switch lasts until
+    the next =setup()=.
 
 * Configuration
 
@@ -85,6 +89,12 @@
     -- Citation style file (.csl) for the pandoc backend, passed as
     -- --csl. nil keeps pandoc's default, Chicago author-date.
     csl = nil,
+
+    -- How Mermaid diagrams are laid out and drawn. "classic" uses the
+    -- dagre layout and the classic look of earlier Mermaid versions;
+    -- "modern" keeps Mermaid 12's defaults, ELK layout and the neo look.
+    -- :OrgPreviewMermaidToggle switches while the preview runs.
+    mermaid_style = "classic",
   })
   #+end_src
 

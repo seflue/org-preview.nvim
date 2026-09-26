@@ -8,7 +8,7 @@
 local uv = vim.uv
 local M = {}
 
-local state = { srv = nil, clients = {}, last_msg = nil, allowed_hosts = {} }
+local state = { srv = nil, clients = {}, last_msgs = {}, allowed_hosts = {} }
 
 local reasons = { [200] = "200 OK", [403] = "403 Forbidden", [404] = "404 Not Found" }
 
@@ -77,10 +77,11 @@ local function on_request(c, req, handler)
     )
     prune()
     state.clients[#state.clients + 1] = c
-    -- Replay the latest payload so a client that connects (or reconnects
-    -- after a server restart) after the last push is not left empty.
-    if state.last_msg then
-      c:write(state.last_msg)
+    -- Replay the latest payload of each event so a client that connects
+    -- (or reconnects after a server restart) after the last push is not
+    -- left empty.
+    for _, msg in pairs(state.last_msgs) do
+      c:write(msg)
     end
     return
   end
@@ -152,11 +153,14 @@ function M.start(opts)
 end
 
 --- Send one SSE message (JSON-encoded so multi-line HTML fits one data: line).
----@param payload string
-function M.push(payload)
+--- Without an event name it is a plain message, which the client treats as
+--- page content; a named event reaches the client's listener for that name.
+---@param payload any
+---@param event string|nil
+function M.push(payload, event)
   prune()
-  local msg = "data: " .. vim.json.encode(payload) .. "\n\n"
-  state.last_msg = msg
+  local msg = (event and ("event: " .. event .. "\n") or "") .. "data: " .. vim.json.encode(payload) .. "\n\n"
+  state.last_msgs[event or "message"] = msg
   for _, c in ipairs(state.clients) do
     c:write(msg)
   end
@@ -169,7 +173,7 @@ function M.stop()
     end
   end
   state.clients = {}
-  state.last_msg = nil
+  state.last_msgs = {}
   if state.srv then
     state.srv:close()
     state.srv = nil

@@ -150,6 +150,65 @@ T["citations resolve against a bibliography next to the file"] = function()
   eq(body:find("TeXbook", 1, true) ~= nil, true)
 end
 
+local function page_mermaid()
+  local body = H.get(URL)
+  return body:match(' data%-org%-preview%-mermaid="([^"]*)">')
+end
+
+local CLASSIC_ATTR = "{&quot;layout&quot;:&quot;dagre&quot;,&quot;look&quot;:&quot;classic&quot;}"
+local CLASSIC_ATTR_ALT = "{&quot;look&quot;:&quot;classic&quot;,&quot;layout&quot;:&quot;dagre&quot;}"
+
+local function is_classic(attr)
+  return attr == CLASSIC_ATTR or attr == CLASSIC_ATTR_ALT
+end
+
+T["mermaid_style defaults to classic"] = function()
+  child.cmd("OrgPreview")
+  eq(is_classic(page_mermaid()), true)
+end
+
+T["mermaid_style option sets the page's mermaid style"] = function()
+  child.lua(([[require('org-preview').setup({ open = false, port = %d, mermaid_style = 'modern' })]]):format(PORT))
+  child.cmd("OrgPreview")
+  eq(page_mermaid(), "{}")
+end
+
+T["unknown mermaid_style is reported and falls back to classic"] = function()
+  child.lua(([[
+    _G.errors = {}
+    vim.notify = function(msg, level) if level == vim.log.levels.ERROR then table.insert(errors, msg) end end
+    require('org-preview').setup({ open = false, port = %d, mermaid_style = 'fancy' })
+  ]]):format(PORT))
+  child.cmd("OrgPreview")
+  eq(#child.lua_get("errors"), 1)
+  eq(child.lua_get("errors[1]"):find("mermaid_style", 1, true) ~= nil, true)
+  eq(is_classic(page_mermaid()), true)
+end
+
+T[":OrgPreviewMermaidToggle switches the open page and later loads"] = function()
+  child.cmd("OrgPreview")
+  eq(is_classic(page_mermaid()), true)
+  local out = {}
+  local proc = vim.system({ "curl", "-s", "-N", "-m", "3", URL .. "events" }, { text = true }, function(r)
+    out.stdout = r.stdout
+  end)
+  vim.wait(300)
+  child.cmd("OrgPreviewMermaidToggle")
+  vim.wait(4000, function()
+    return out.stdout ~= nil
+  end)
+  proc:wait()
+  -- The stream opens with the replayed start-time style; the toggle comes last.
+  local events = {}
+  for data in out.stdout:gmatch("event: mermaid\ndata: (%b{})\n\n") do
+    events[#events + 1] = vim.json.decode(data)
+  end
+  eq(vim.tbl_isempty(events[#events]), true)
+  eq(page_mermaid(), "{}")
+  child.cmd("OrgPreviewMermaidToggle")
+  eq(is_classic(page_mermaid()), true)
+end
+
 T["deleting the buffer stops the preview"] = function()
   child.cmd("OrgPreview")
   vim.wait(500)

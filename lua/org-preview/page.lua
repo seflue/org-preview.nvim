@@ -26,15 +26,22 @@ local client_script = [[
 <script>
 const main = document.getElementById('org-preview-root');
 const SRC = 'data-org-preview-src';
+const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
+// Layout and look from the mermaid_style option, as JSON; a mermaid event
+// replaces it while the page is open.
+let mermaidStyle = document.body.dataset.orgPreviewMermaid;
 // Diagrams render only through renderDiagram, never through mermaid's own
-// scan for .mermaid nodes.
-mermaid.initialize({
+// scan for .mermaid nodes. initialize() starts from mermaid's defaults on
+// every call, so a style switch leaves nothing of the previous one behind.
+const initMermaid = () => mermaid.initialize({
+  ...JSON.parse(mermaidStyle),
   startOnLoad: false,
   // Sanitised labels, no click handlers: the previewed file may be foreign.
   securityLevel: 'strict',
   suppressErrorRendering: true,
-  theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default',
+  theme,
 });
+initMermaid();
 let diagramSeq = 0;
 const latestDiagram = new WeakMap();
 // Renders offscreen and swaps the SVG in only on success. On an error the
@@ -119,6 +126,17 @@ es.onmessage = e => {
   for (const [el, source] of changed) render(el, source);
   renderNew();
 };
+// Re-renders every diagram from its stored source in the new style. The
+// server replays the current style on connect, which a fresh page has.
+es.addEventListener('mermaid', e => {
+  if (e.data === mermaidStyle) return;
+  mermaidStyle = e.data;
+  initMermaid();
+  for (const el of main.querySelectorAll('pre.mermaid[' + SRC + ']')) {
+    const doc = new DOMParser().parseFromString(el.getAttribute(SRC), 'text/html');
+    renderDiagram(el, doc.body.firstElementChild);
+  }
+});
 // Fullscreen view of one diagram: a copy of its SVG taken on open, so live
 // updates leave an open view alone. Zoom and pan move the copy's viewBox;
 // the download is the diagram as rendered.
@@ -218,7 +236,15 @@ local overlay = [[
 <div class="org-preview-overlay-stage"></div>
 </dialog>]]
 
----@param opts { title: string, css: string[], fragment: string }
+-- Values for the mermaid_style option: the layout and look they set in
+-- mermaid's config. modern sets nothing and keeps mermaid 12's defaults,
+-- ELK layout and neo look.
+M.mermaid_styles = {
+  modern = vim.empty_dict(),
+  classic = { layout = "dagre", look = "classic" },
+}
+
+---@param opts { title: string, css: string[], fragment: string, mermaid_style?: string }
 ---@return string html
 function M.build(opts)
   local links = {}
@@ -230,7 +256,10 @@ function M.build(opts)
     '<html><head><meta charset="utf-8">',
     "<title>" .. M.escape(opts.title) .. "</title>",
     table.concat(links, "\n"),
-    "</head><body>",
+    "</head>",
+    ('<body data-org-preview-mermaid="%s">'):format(
+      M.escape(vim.json.encode(M.mermaid_styles[opts.mermaid_style or "classic"]))
+    ),
     '<main id="org-preview-root">',
     opts.fragment,
     "</main>",

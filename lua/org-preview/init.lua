@@ -13,6 +13,7 @@ M.defaults = {
   debounce_ms = 300,
   open = true, -- open the browser via vim.ui.open when the server starts
   csl = nil, -- citation style file for the pandoc backend; nil = Chicago author-date
+  mermaid_style = "classic", -- "classic" (dagre, classic look) or "modern" (ELK layout, neo look)
 }
 
 M.opts = M.defaults
@@ -26,7 +27,17 @@ local state = {
   timer = nil,
   augroup = nil,
   port = nil, -- port bound on the first start; reused so open tabs reconnect
+  mermaid_style = nil, -- set by :OrgPreviewMermaidToggle; nil = opts.mermaid_style
 }
+
+local function mermaid_style()
+  return state.mermaid_style or M.opts.mermaid_style
+end
+
+-- Open pages re-render their diagrams in the pushed style.
+local function push_mermaid_style()
+  server.push(page.mermaid_styles[mermaid_style()], "mermaid")
+end
 
 ---@param opts table|nil
 function M.setup(opts)
@@ -40,6 +51,20 @@ function M.setup(opts)
   local ok, err = pcall(backends.get, M.opts.backend)
   if not ok then
     vim.notify(tostring(err), vim.log.levels.ERROR)
+  end
+  if not page.mermaid_styles[M.opts.mermaid_style] then
+    vim.notify(
+      ("org-preview: unknown mermaid_style %q, using %q"):format(
+        tostring(M.opts.mermaid_style),
+        M.defaults.mermaid_style
+      ),
+      vim.log.levels.ERROR
+    )
+    M.opts.mermaid_style = M.defaults.mermaid_style
+  end
+  state.mermaid_style = nil
+  if server.running() then
+    push_mermaid_style()
   end
 end
 
@@ -112,7 +137,7 @@ end
 
 local function handle(path)
   if path == "/" then
-    return page.build({ title = title(), css = M.opts.css, fragment = state.fragment })
+    return page.build({ title = title(), css = M.opts.css, fragment = state.fragment, mermaid_style = mermaid_style() })
   end
   local dir, name = path:match("^/(%a+)/(.+)$")
   if dir == "vendor" or dir == "style" then
@@ -189,6 +214,9 @@ function M.start()
     callback = M.stop,
   })
 
+  -- A tab still open from before a restart reconnects and gets this
+  -- replayed, in case the style was toggled while the server was down.
+  push_mermaid_style()
   render()
   if started and M.opts.open then
     vim.ui.open(M.url())
@@ -201,6 +229,16 @@ function M.toggle()
   else
     M.start()
   end
+end
+
+--- Switch diagrams between the modern and the classic mermaid style. An
+--- open page re-renders them in place; the choice lasts until setup().
+function M.toggle_mermaid()
+  state.mermaid_style = mermaid_style() == "classic" and "modern" or "classic"
+  if server.running() then
+    push_mermaid_style()
+  end
+  vim.notify("org-preview: mermaid style " .. state.mermaid_style)
 end
 
 function M.stop()

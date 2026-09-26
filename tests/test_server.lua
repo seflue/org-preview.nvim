@@ -99,6 +99,26 @@ T["late /events subscriber gets the last push replayed"] = function()
   eq(body:find('data: "<p>late</p>"\n\n', 1, true) ~= nil, true)
 end
 
+T["push with an event name sends a named SSE event"] = function()
+  child.lua([[server.push({ look = 'classic' }, 'mermaid')]])
+  local body = H.get(URL .. "/events", { "-N" })
+  eq(body:find('event: mermaid\ndata: {"look":"classic"}\n\n', 1, true) ~= nil, true)
+end
+
+T["late /events subscriber gets the last push of each event replayed"] = function()
+  child.lua([[
+    server.push('<p>old</p>')
+    server.push({ look = 'neo' }, 'mermaid')
+    server.push({ look = 'classic' }, 'mermaid')
+    server.push('<p>new</p>')
+  ]])
+  local body = H.get(URL .. "/events", { "-N" })
+  eq(body:find('data: "<p>new</p>"\n\n', 1, true) ~= nil, true)
+  eq(body:find('event: mermaid\ndata: {"look":"classic"}\n\n', 1, true) ~= nil, true)
+  eq(body:find("old", 1, true), nil)
+  eq(body:find("neo", 1, true), nil)
+end
+
 T["handler error yields 500, socket is not left open"] = function()
   local body, code = H.get(URL .. "/boom")
   eq(code, 500)
