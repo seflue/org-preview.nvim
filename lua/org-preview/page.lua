@@ -11,6 +11,9 @@
 -- update; onBeforeElUpdated skips them instead. When the source changed,
 -- the node is handed to its renderer with the new source after the patch,
 -- still showing the old output until the renderer replaces it.
+--
+-- A click on a rendered diagram opens a copy of it in a <dialog> after
+-- <main>, out of morphdom's reach, with zoom, pan and SVG download.
 local M = {}
 
 -- Before the configured css, so a user stylesheet can override them.
@@ -116,7 +119,104 @@ es.onmessage = e => {
   for (const [el, source] of changed) render(el, source);
   renderNew();
 };
+// Fullscreen view of one diagram: a copy of its SVG taken on open, so live
+// updates leave an open view alone. Zoom and pan move the copy's viewBox;
+// the download is the diagram as rendered.
+const overlay = document.getElementById('org-preview-overlay');
+const stage = overlay.querySelector('.org-preview-overlay-stage');
+let view = null;
+const showBox = () => view.svg.setAttribute('viewBox', view.box.join(' '));
+const openDiagram = (svg, name) => {
+  const copy = svg.cloneNode(true);
+  copy.removeAttribute('style');
+  const { x, y, width, height } = copy.viewBox.baseVal;
+  view = { svg: copy, fit: [x, y, width, height], box: [x, y, width, height], name,
+           file: new XMLSerializer().serializeToString(svg) };
+  showBox();
+  stage.replaceChildren(copy);
+  overlay.showModal();
+};
+main.addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  const pre = e.target.closest('pre.mermaid');
+  const svg = pre?.querySelector(':scope > svg');
+  if (!svg) return;
+  const n = [...main.querySelectorAll('pre.mermaid')].indexOf(pre) + 1;
+  openDiagram(svg, 'diagram-' + n + '.svg');
+});
+overlay.addEventListener('close', () => {
+  stage.replaceChildren();
+  view = null;
+});
+// The dialog itself is hit only on its ::backdrop. A drag that ends there
+// started on the stage and must not close the view.
+let pressedBackdrop = false;
+overlay.addEventListener('pointerdown', e => { pressedBackdrop = e.target === overlay; });
+overlay.addEventListener('click', e => {
+  if (e.target === overlay) {
+    if (pressedBackdrop) overlay.close();
+    return;
+  }
+  const action = e.target.closest('button')?.dataset.action;
+  if (action === 'close') overlay.close();
+  if (action === 'fit') {
+    view.box = [...view.fit];
+    showBox();
+  }
+  if (action === 'download') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([view.file], { type: 'image/svg+xml' }));
+    a.download = view.name;
+    a.click();
+    // Revoked late: some browsers cancel a download whose URL goes early.
+    setTimeout(() => URL.revokeObjectURL(a.href), 40000);
+  }
+});
+// Zooms around the cursor: the point under it keeps its place.
+stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(view.svg.getScreenCTM().inverse());
+  const [x, y, w, h] = view.box;
+  const delta = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : 1);
+  // The zoom stays between 1/4 and 40 times the fitted scale.
+  const k = Math.min(Math.max(Math.exp(-delta / 500), w / view.fit[2] / 4), w / view.fit[2] * 40);
+  view.box = [at.x - (at.x - x) / k, at.y - (at.y - y) / k, w / k, h / k];
+  showBox();
+}, { passive: false });
+stage.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !view) return;
+  let last = e;
+  stage.setPointerCapture(e.pointerId);
+  // Moves by the step since the last event, so a zoom mid-drag holds.
+  const move = m => {
+    // Esc may close the view mid-drag; a second finger does not pan.
+    if (!view || m.pointerId !== e.pointerId) return;
+    const scale = view.svg.getScreenCTM().a;
+    const [x, y, w, h] = view.box;
+    view.box = [x - (m.clientX - last.clientX) / scale, y - (m.clientY - last.clientY) / scale, w, h];
+    last = m;
+    showBox();
+  };
+  const end = l => {
+    if (l.pointerId !== e.pointerId) return;
+    stage.removeEventListener('pointermove', move);
+    stage.removeEventListener('lostpointercapture', end);
+  };
+  stage.addEventListener('pointermove', move);
+  stage.addEventListener('lostpointercapture', end);
+});
 </script>]]
+
+-- A <dialog> outside <main>, so morphdom never patches or removes it.
+local overlay = [[
+<dialog id="org-preview-overlay" aria-label="Diagram">
+<div class="org-preview-overlay-bar">
+<button type="button" data-action="fit">Fit</button>
+<button type="button" data-action="download">Download SVG</button>
+<button type="button" data-action="close">Close</button>
+</div>
+<div class="org-preview-overlay-stage"></div>
+</dialog>]]
 
 ---@param opts { title: string, css: string[], fragment: string }
 ---@return string html
@@ -134,6 +234,7 @@ function M.build(opts)
     '<main id="org-preview-root">',
     opts.fragment,
     "</main>",
+    overlay,
     client_script,
     "</body></html>",
   }, "\n")

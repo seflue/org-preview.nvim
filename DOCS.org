@@ -96,7 +96,11 @@
   =important=, =warning=, =caution=) as callouts. Math in
   =<span class="math">= is rendered with KaTeX in the browser, and a
   =#+begin_src mermaid= block is drawn with Mermaid. While a diagram has
-  an error, the message shows above its last rendered version. Checkboxes
+  an error, the message shows above its last rendered version. A click on
+  a diagram opens a copy of it fullscreen: the mouse wheel zooms, dragging
+  pans, =Fit= resets the view, =Download SVG= saves it, =Esc= closes. The
+  copy is taken on open; live updates change the page behind it, and
+  reopening shows the current diagram. Checkboxes
   are read-only, since ticking one would not change the file. Scripts,
   stylesheets and fonts are served by the plugin, no CDN.
 

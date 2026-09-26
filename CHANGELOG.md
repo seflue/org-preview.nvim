@@ -22,6 +22,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `#+begin_src mermaid` blocks render as diagrams with Mermaid 12.0.0
   (bundled). A diagram with an error keeps its last good version and shows
   the message above it.
+- Clicking a diagram opens it fullscreen: the wheel zooms, dragging pans,
+  and it downloads as `.svg`. Live updates leave the open view alone.
 - Citations via `--citeproc` and `#+bibliography:`; `csl` option for the
   citation style. pandoc reads `org+smart`.
 - Checkboxes in the preview are read-only.

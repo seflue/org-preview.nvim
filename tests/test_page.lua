@@ -42,6 +42,14 @@ T["build loads mermaid for diagram rendering"] = function()
   eq(html:find('<script src="/vendor/mermaid.min.js"></script>', 1, true) ~= nil, true)
 end
 
+T["build puts the diagram overlay outside main"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  local overlay = html:find('<dialog id="org-preview-overlay"', 1, true)
+  eq(overlay ~= nil, true)
+  -- morphdom patches only <main>; live updates must not touch an open overlay.
+  eq(html:find("</main>", 1, true) < overlay, true)
+end
+
 T["fragment makes checkboxes read-only"] = function()
   local html = page.fragment(
     '<li><label><input type="checkbox" />open</label></li>\n'
