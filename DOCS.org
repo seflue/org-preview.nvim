@@ -222,9 +222,12 @@
 
   - Moving the cursor in the previewed buffer scrolls the page so that
     the cursor's text sits at the same relative height in the viewport as
-    the cursor in its window. A thin bar in the page's left margin marks
-    the cursor's place.
-  - Scrolling the page scrolls the window that shows the buffer: the
+    the cursor in its window. Scrolling the window without moving the
+    cursor (=zt=, =zb=, =C-e=, the wheel, or a picker such as a buffer
+    search scrolling it from its own window) does the same. A thin bar in
+    the page's left margin marks the cursor's place.
+  - Scrolling the page scrolls the window that shows the buffer, so that
+    both are at the top or the bottom of the document together: the
     current window if it shows it, otherwise the most recently used one;
     with no such window nothing happens. The cursor stays where it is,
     except as far as =scrolloff= forces it.
@@ -253,8 +256,7 @@
   has not yet re-rendered after an edit may land a little off.
 
   The page sends =POST /scroll= and =POST /select=, under the same Origin
-  and size rules as =/open=. Scrolling with =zt=, =C-e= or the wheel in
-  Neovim does not move the page; only cursor moves do.
+  and size rules as =/open=.
 
 * Images
 
@@ -282,7 +284,5 @@
 
 * Limitations
 
-  - Scrolling in Neovim without moving the cursor does not move the page
-    (see Scroll sync).
   - The page title stays that of the buffer the page was loaded for.
   - No agenda views; the preview shows the file as a document.

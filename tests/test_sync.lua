@@ -139,23 +139,23 @@ T["anchors"] = MiniTest.new_set()
 local headings = { 3, 6 }
 
 T["anchors"]["place a line before the first heading in section 0"] = function()
-  eq(sync.line_to_anchor(headings, 1, 10), { index = 0, fraction = 0 })
-  eq(sync.line_to_anchor(headings, 2, 10), { index = 0, fraction = 0.5 })
-  eq(sync.line_to_anchor({}, 4, 8), { index = 0, fraction = 0.375 })
+  eq(sync.line_to_anchor(headings, 1, 10), { index = 0, fraction = 0.25 })
+  eq(sync.line_to_anchor(headings, 2, 10), { index = 0, fraction = 0.75 })
+  eq(sync.line_to_anchor({}, 4, 8), { index = 0, fraction = 0.4375 })
 end
 
-T["anchors"]["place a heading line at fraction 0 of its section"] = function()
-  eq(sync.line_to_anchor(headings, 3, 10), { index = 1, fraction = 0 })
-  eq(sync.line_to_anchor(headings, 6, 10), { index = 2, fraction = 0 })
+T["anchors"]["place a heading line at the middle of its section's first line"] = function()
+  eq(sync.line_to_anchor(headings, 3, 10), { index = 1, fraction = 0.5 / 3 })
+  eq(sync.line_to_anchor(headings, 6, 10), { index = 2, fraction = 0.1 })
 end
 
-T["anchors"]["measure the fraction by line offset over section length"] = function()
-  eq(sync.line_to_anchor(headings, 4, 10), { index = 1, fraction = 1 / 3 })
-  eq(sync.line_to_anchor(headings, 5, 10), { index = 1, fraction = 2 / 3 })
+T["anchors"]["measure the fraction to the middle of the line over section length"] = function()
+  eq(sync.line_to_anchor(headings, 4, 10), { index = 1, fraction = 1.5 / 3 })
+  eq(sync.line_to_anchor(headings, 5, 10), { index = 1, fraction = 2.5 / 3 })
 end
 
 T["anchors"]["end the last section at the last line"] = function()
-  eq(sync.line_to_anchor(headings, 10, 10), { index = 2, fraction = 4 / 5 })
+  eq(sync.line_to_anchor(headings, 10, 10), { index = 2, fraction = 0.9 })
   eq(sync.anchor_to_line(headings, { index = 2, fraction = 0.8 }, 10), 10)
 end
 

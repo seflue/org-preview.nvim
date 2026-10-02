@@ -226,8 +226,10 @@ es.addEventListener('sync', e => {
   }
   placeMarker(y);
 });
-// The reader's scrolling goes to Neovim as the anchor at the middle of the
-// viewport; it shows that line at the middle of its window. Scrolls the
+// The reader's scrolling goes to Neovim as the anchor at the height of the
+// viewport that matches how far the page is scrolled: its top at the start,
+// its middle halfway, its bottom at the end. Neovim shows that line at the
+// same height of its window, so both are at the start together. Scrolls the
 // page made for Neovim are not sent back, nor are those the layout made
 // (a patch, late diagrams): only a scroll soon after the reader's own
 // input, or while a button is held (the scrollbar), counts.
@@ -245,7 +247,9 @@ addEventListener('scroll', () => {
   scrollTimer = setTimeout(() => {
     scrollTimer = null;
     if (!syncOn || scrollCausedBySync()) return;
-    post('scroll', { ...yAnchor(scrollY + innerHeight / 2), ratio: 0.5 }).catch(() => {});
+    const range = document.documentElement.scrollHeight - innerHeight;
+    const ratio = range > 0 ? Math.min(Math.max(scrollY / range, 0), 1) : 0;
+    post('scroll', { ...yAnchor(scrollY + ratio * innerHeight), ratio }).catch(() => {});
   }, 100);
 });
 // A selection goes to Neovim as the anchor of its first line, with the text;

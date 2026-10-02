@@ -40,8 +40,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   as GitHub markdown. `follow` option and `:OrgPreviewFollowToggle` turn
   it off; an `on_navigate(bufnr, filetype)` hook can take a buffer over.
 
-- Scroll sync between Neovim and the page. Moving the cursor scrolls the
-  page to the same text at the same relative height and shows a marker in
+- Scroll sync between Neovim and the page. Moving the cursor or scrolling
+  the window (also from a picker) scrolls the page to the same text at the same relative height and shows a marker in
   the left margin; scrolling the page scrolls the Neovim window; selecting
   text in the page jumps to it in Neovim. Positions are matched by exported
   heading and the fraction within its section, so `COMMENT` and `noexport`

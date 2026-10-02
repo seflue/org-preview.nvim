@@ -88,6 +88,16 @@ T["heading, custom-id and text searches jump inside the files"] = function()
   eq(where(), { "b.org", 4 })
 end
 
+T["with the file in two windows, a link opens in the current one"] = function()
+  -- vsplit makes the left window current; move to the right, the second in order.
+  child.cmd("vsplit | wincmd l")
+  local current = child.api.nvim_get_current_win()
+  eq(select(2, open("*Target")), 204)
+  eq(child.api.nvim_get_current_win(), current)
+  eq(where(), { "a.org", 4 })
+  eq(child.lua_get("vim.fn.line('.', vim.fn.win_getid(1))"), 1)
+end
+
 T["a markdown target is rendered as markdown"] = function()
   eq(select(2, open("file:n.md")), 204)
   eq(where(), { "n.md", 1 })

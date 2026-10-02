@@ -251,8 +251,8 @@ T["moving the cursor pushes its anchor and screen height"] = function()
   end)
   proc:kill()
   local last = events()[#events()]
-  -- Line 7 is the third of four lines under the second heading.
-  eq({ last.on, last.index, last.fraction }, { true, 2, 0.5 })
+  -- Line 7 is the third of four lines under the second heading; its middle is 2.5 lines in.
+  eq({ last.on, last.index, last.fraction }, { true, 2, 2.5 / 4 })
   local expected = (child.fn.winline() - 0.5) / child.api.nvim_win_get_height(0)
   eq(math.abs(last.ratio - expected) < 1e-9, true)
 end
@@ -277,7 +277,7 @@ T["a page that connects later gets the position"] = function()
   local events, proc = sync_stream()
   proc:kill()
   local last = events()[#events()]
-  eq({ last.on, last.index, last.fraction }, { true, 1, 0 })
+  eq({ last.on, last.index, last.fraction }, { true, 1, 0.5 / 4 })
 end
 
 T["a render pushes the position again"] = function()
@@ -338,6 +338,48 @@ end
 
 local function view()
   return child.lua_get("{ vim.fn.line('w0'), vim.fn.line('.') }")
+end
+
+T["scrolling the window without moving the cursor pushes its new screen height"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  set_cursor(30)
+  vim.wait(300)
+  local height = child.api.nvim_win_get_height(0)
+  for _, case in ipairs({ { "zt", 0.5 / height }, { "zb", (height - 0.5) / height } }) do
+    child.cmd("normal! " .. case[1])
+    child.cmd("doautocmd WinScrolled")
+    vim.wait(2000, function()
+      local last = events()[#events()]
+      return last ~= nil and math.abs(last.ratio - case[2]) < 1e-9
+    end)
+    local last = events()[#events()]
+    eq({ case[1], math.abs(last.ratio - case[2]) < 1e-9 }, { case[1], true })
+  end
+  proc:kill()
+end
+
+T["a window scrolled from another one, as by a picker, pushes its position"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  local win = child.api.nvim_get_current_win()
+  local events, proc = sync_stream()
+  child.cmd("split | enew")
+  vim.wait(300)
+  child.lua(
+    ("vim.api.nvim_win_call(%d, function() vim.api.nvim_win_set_cursor(0, { 62, 0 }); vim.cmd('normal! zt') end)"):format(
+      win
+    )
+  )
+  child.cmd("redraw")
+  vim.wait(2000, function()
+    local last = events()[#events()]
+    return last ~= nil and last.index == 2
+  end)
+  proc:kill()
+  local last = events()[#events()]
+  eq({ last.index, last.fraction, last.ratio }, { 2, 20.5 / 41, 0.5 / child.api.nvim_win_get_height(win) })
 end
 
 T["POST /scroll puts the anchor at the same relative height and keeps the cursor"] = function()
@@ -404,12 +446,15 @@ T["POST /scroll does not push the cursor back to the page"] = function()
   local last = events()[n + 1]
   eq(last.scroll, false)
   local cursor = child.lua_get("vim.fn.line('.')")
-  eq({ last.index, last.fraction }, { 2, (cursor - 42) / 41 })
+  eq({ last.index, last.fraction }, { 2, (cursor - 42 + 0.5) / 41 })
   child.cmd("doautocmd CursorMoved")
+  child.cmd("doautocmd WinScrolled")
   vim.wait(300)
   eq(#events(), n + 1)
-  -- A move of the reader's own goes through again.
-  set_cursor(10)
+  -- A scroll of the reader's own goes through again, with the cursor on the same
+  -- line. (zt would change nothing: the cursor already sits scrolloff below the top.)
+  child.cmd("normal! zb")
+  child.cmd("doautocmd WinScrolled")
   vim.wait(2000, function()
     return #events() > n + 1
   end)

@@ -42,7 +42,7 @@ local state = {
   sync_timer = nil, -- throttles cursor pushes
   sync_win = nil, -- window the next throttled push reads the cursor from
   sync_sent = nil, -- last sync payload pushed, as JSON
-  sync_quiet = nil, -- { win, line }: cursor the page already shows; no push while it stays
+  sync_quiet = nil, -- { win, line, top }: view the page already shows; no push while it stays
   recent_win = nil, -- window that last showed the previewed buffer in use
   headings = nil, -- { buf, tick, list }: exported headings of the previewed buffer
   reveal = nil, -- { buf, heading? }: scrolled to once that buffer is rendered next
@@ -84,6 +84,12 @@ local function sync_window()
   end
 end
 
+local function view_top(win)
+  return vim.api.nvim_win_call(win, function()
+    return vim.fn.line("w0")
+  end)
+end
+
 -- Exported headings are only recomputed once the buffer has changed.
 local function exported_headings(buf)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
@@ -111,11 +117,11 @@ local function push_sync(force, win, marker_only)
       return
     end
     local line = vim.api.nvim_win_get_cursor(win)[1]
-    -- A cursor that only moved because the page scrolled or selected is
-    -- already where the page has it; echoing it back would make the page jump.
+    -- A view that only changed because the page scrolled or selected is
+    -- already what the page shows; echoing it back would make the page jump.
     local quiet = state.sync_quiet
     if quiet and not force then
-      if quiet.win == win and quiet.line == line then
+      if quiet.win == win and quiet.line == line and quiet.top == view_top(win) then
         return
       end
       state.sync_quiet = nil
@@ -318,6 +324,25 @@ local function preview(buf, backend)
       end
     end,
   })
+  -- zt, zb, C-e and the mouse wheel move the view without the cursor; a
+  -- picker (e.g. a buffer search) scrolls the window from another one.
+  vim.api.nvim_create_autocmd("WinScrolled", {
+    group = state.buf_augroup,
+    desc = "org-preview: show the scrolled window's cursor height in the page",
+    callback = function()
+      if not syncing() then
+        return
+      end
+      for key in pairs(vim.v.event) do
+        local win = tonumber(key)
+        if win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == state.buf then
+          return schedule_sync(win)
+        end
+      end
+      -- v:event is empty when the event is triggered by hand.
+      schedule_sync(sync_window())
+    end,
+  })
   vim.api.nvim_create_autocmd({ "WinEnter", "BufWinEnter" }, {
     group = state.buf_augroup,
     buffer = buf,
@@ -370,15 +395,20 @@ local function follow(buf)
   end
 end
 
--- Links are followed in the window that shows the previewed buffer, where
--- the reader clicked it; without one, in the current window.
+-- Links and selections land in the window the page and Neovim share (see
+-- sync_window); without one, in the current window.
 local function preview_window()
-  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    if vim.api.nvim_win_get_buf(win) == state.buf then
-      return win
+  return sync_window() or vim.api.nvim_get_current_win()
+end
+
+-- Shows buf in win, the jump from where win was in its jumplist.
+local function show_buffer(win, buf)
+  return pcall(vim.api.nvim_win_call, win, function()
+    vim.cmd("normal! m'")
+    if vim.api.nvim_win_get_buf(win) ~= buf then
+      vim.api.nvim_win_set_buf(win, buf)
     end
-  end
-  return vim.api.nvim_get_current_win()
+  end)
 end
 
 local function refuse(status, err)
@@ -428,10 +458,7 @@ local function open_link(msg)
   state.reveal = { buf = buf, heading = heading }
   local same = buf == state.buf
   local win = preview_window()
-  local ok, set_err = pcall(vim.api.nvim_win_call, win, function()
-    vim.cmd("normal! m'")
-    vim.api.nvim_win_set_buf(win, buf)
-  end)
+  local ok, set_err = show_buffer(win, buf)
   if not ok then
     state.reveal = nil
     return refuse(409, tostring(set_err))
@@ -535,7 +562,7 @@ local function scroll(msg)
     vim.fn.winrestview({ topline = top, lnum = cursor })
     return vim.api.nvim_win_get_cursor(win)[1]
   end)
-  state.sync_quiet = { win = win, line = after }
+  state.sync_quiet = { win = win, line = after, top = view_top(win) }
   -- The page keeps its scroll position; only its marker has to follow.
   if after ~= before then
     push_sync(true, win, true)
@@ -561,20 +588,15 @@ local function select_text(msg)
   if not line then
     line, col = sync.anchor_to_line(headings, anchor, #lines), 0
   end
-  local win = sync_window() or vim.api.nvim_get_current_win()
-  local ok, err = pcall(vim.api.nvim_win_call, win, function()
-    vim.cmd("normal! m'")
-    if vim.api.nvim_win_get_buf(win) ~= state.buf then
-      vim.api.nvim_win_set_buf(win, state.buf)
-    end
-  end)
+  local win = preview_window()
+  local ok, err = show_buffer(win, state.buf)
   if not ok then
     return refuse(409, tostring(err))
   end
   vim.api.nvim_set_current_win(win)
   vim.api.nvim_win_set_cursor(win, { line, col })
   vim.cmd("normal! zv")
-  state.sync_quiet = { win = win, line = vim.api.nvim_win_get_cursor(win)[1] }
+  state.sync_quiet = { win = win, line = vim.api.nvim_win_get_cursor(win)[1], top = view_top(win) }
 end
 
 local messages = { open = open_link, jump = jump, scroll = scroll, select = select_text }

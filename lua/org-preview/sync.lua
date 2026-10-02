@@ -199,7 +199,8 @@ local function section(headings, index, total_lines)
   return first, math.max(first, last), index
 end
 
---- Anchor of a line.
+--- Anchor of a line: its middle, as the page and the window place a line
+--- by the middle of its row.
 ---@param headings integer[] from exported_headings
 ---@param line integer
 ---@param total_lines integer
@@ -213,7 +214,7 @@ function M.line_to_anchor(headings, line, total_lines)
     index = i
   end
   local first, last = section(headings, index, total_lines)
-  return { index = index, fraction = (line - first) / (last - first + 1) }
+  return { index = index, fraction = (line - first + 0.5) / (last - first + 1) }
 end
 
 --- Line of an anchor; a stray anchor lands inside the document.
