@@ -1,0 +1,97 @@
+#+title: Link fixture
+
+Start with =:OrgPreview=, then click the links in the browser. Each list
+item says what should happen. Neovim's cursor and the preview should both
+end up at the target.
+
+* Followed in Neovim
+- [[file:sub/target.org][file link]]: target.org, first line
+- [[file:sub/target.org::*Second heading][file link to a heading]]: target.org, "Second heading"
+- [[file:sub/target.org::#target-cid][file link to a custom id]]: target.org, "Custom id heading"
+- [[file:sub/target.org::13][file link to line 13]]: target.org, line 13 ("plain words here")
+- [[file:sub/target.org::anchor][file link to a <<target>>]]: target.org, the line with =<<anchor>>=
+- [[file:sub/target.org::plain words here][file link to text]]: target.org, the line with "plain words here"
+- [[*Far down][same-file heading]]: this file, "Far down" (the page scrolls there)
+- [[id:fixture-target-file][id link to a file]]: target.org, first line
+- [[id:fixture-second-heading][id link to a heading]]: target.org, "Second heading"
+- [[file:notes.md][markdown file]]: notes.md; its link leads back here
+
+id: links need nvim-orgmode with this directory in its agenda files.
+
+* Stays in the browser
+- [[#far-down-cid][in-page custom id]]: the page jumps to "Far down", Neovim
+  does not move
+
+* Refused
+Neovim shows a warning, nothing opens.
+- [[shell:touch /tmp/org-preview-pwned][shell link]]: "link type not allowed: shell"; =/tmp/org-preview-pwned= must not exist afterwards
+- [[file:/etc/hostname][file outside the project]]: "outside the project root"
+- [[file:does-not-exist.org][missing file]]: "file not found"
+- [[file:sub/target.org::*No such heading][missing heading]]: "heading not found"
+- [[id:no-such-id][unknown id]]: "id not found"
+
+* Known gaps
+Current behaviour, not the intended one.
+- [[Some text in this file]]: fuzzy link, refused: no jump, Neovim warns
+  "link type not allowed", the page shows nothing
+- [[notes.md]]: file name without =file:=, refused the same way
+- [[file:sub/red.png][png image]]: opens the binary file in Neovim
+- [[file:this/is/a/deliberately/long/path/that/does/not/exist/so/the/refusal/message/runs/past/one/line/of/the/command/line.org][long refusal]]:
+  the warning is too long for the command line, Neovim waits at "Press
+  ENTER", and further clicks hang until a key is pressed.
+  Try: click this, then any link above.
+
+* Back and Forward
+Follow a few links, then use the browser's Back and Forward: they are =C-o=
+and =C-i= in Neovim. Two links to the same place leave one jumplist entry,
+so Back then skips a step.
+
+* Follow toggle
+=:OrgPreviewFollowToggle=, then open another org file in Neovim: the preview
+stays. Toggle again: it follows.
+
+* Mermaid
+=:OrgPreviewMermaidToggle= switches between classic and modern without a
+reload. A click on the diagram opens it fullscreen.
+
+#+begin_src mermaid
+flowchart LR
+  A[Click] --> B{Allowed?}
+  B -->|yes| C[Neovim jumps]
+  B -->|no| D[Warning]
+#+end_src
+
+* Filler
+Some text in this file, for the fuzzy link above.
+
+Filler so the page has to scroll to reach the next heading.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+tempor incididunt ut labore et dolore magna aliqua.
+
+* Far down
+:PROPERTIES:
+:CUSTOM_ID: far-down-cid
+:END:
+The same-file and in-page links above land here.

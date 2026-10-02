@@ -1,0 +1,19 @@
+:PROPERTIES:
+:ID: fixture-target-file
+:END:
+#+title: Link target
+
+* First heading
+Back to the fixture: [[file:../links.org::*Followed in Neovim][links.org]]
+
+* Second heading
+:PROPERTIES:
+:ID: fixture-second-heading
+:END:
+These are plain words here, for the text search.
+
+* Custom id heading
+:PROPERTIES:
+:CUSTOM_ID: target-cid
+:END:
+The <<anchor>> sits in this line.
