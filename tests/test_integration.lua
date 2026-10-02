@@ -209,6 +209,310 @@ T[":OrgPreviewMermaidToggle switches the open page and later loads"] = function(
   eq(is_classic(page_mermaid()), true)
 end
 
+-- Collects the `sync` events of the page's event stream as they arrive.
+local function sync_stream()
+  local chunks = {}
+  local proc = vim.system({ "curl", "-s", "-N", "-m", "5", URL .. "events" }, {
+    text = true,
+    stdout = function(_, data)
+      chunks[#chunks + 1] = data
+    end,
+  })
+  vim.wait(300)
+  return function()
+    local events = {}
+    for data in table.concat(chunks):gmatch("event: sync\ndata: (%b{})\n\n") do
+      events[#events + 1] = vim.json.decode(data)
+    end
+    return events
+  end,
+    proc
+end
+
+local function set_cursor(line)
+  child.api.nvim_win_set_cursor(0, { line, 0 })
+  child.cmd("doautocmd CursorMoved")
+end
+
+local function set_sync_doc()
+  child.lua([[vim.api.nvim_buf_set_lines(0, 0, -1, false, {
+    '* One', 'a', 'b', 'c', '* Two', 'd', 'e', 'f',
+  })]])
+end
+
+T["moving the cursor pushes its anchor and screen height"] = function()
+  set_sync_doc()
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  set_cursor(7)
+  vim.wait(2000, function()
+    local last = events()[#events()]
+    return last ~= nil and last.index == 2
+  end)
+  proc:kill()
+  local last = events()[#events()]
+  -- Line 7 is the third of four lines under the second heading.
+  eq({ last.on, last.index, last.fraction }, { true, 2, 0.5 })
+  local expected = (child.fn.winline() - 0.5) / child.api.nvim_win_get_height(0)
+  eq(math.abs(last.ratio - expected) < 1e-9, true)
+end
+
+T["a cursor that stays put pushes nothing more"] = function()
+  set_sync_doc()
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  set_cursor(7)
+  vim.wait(300)
+  local n = #events()
+  set_cursor(7)
+  vim.wait(300)
+  proc:kill()
+  eq(#events(), n)
+end
+
+T["a page that connects later gets the position"] = function()
+  set_sync_doc()
+  child.cmd("OrgPreview")
+  vim.wait(300)
+  local events, proc = sync_stream()
+  proc:kill()
+  local last = events()[#events()]
+  eq({ last.on, last.index, last.fraction }, { true, 1, 0 })
+end
+
+T["a render pushes the position again"] = function()
+  set_sync_doc()
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  local n = #events()
+  child.lua([[vim.api.nvim_buf_set_lines(0, 0, 0, false, { '* Edited' })]])
+  child.cmd("doautocmd TextChanged")
+  vim.wait(3000, function()
+    return #events() > n
+  end)
+  proc:kill()
+  eq(#events() > n, true)
+end
+
+T["toggle_sync switches the page's marker and the cursor pushes"] = function()
+  set_sync_doc()
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  child.lua("require('org-preview').toggle_sync()")
+  vim.wait(300)
+  eq(events()[#events()].on, false)
+  local n = #events()
+  set_cursor(7)
+  vim.wait(300)
+  eq(#events(), n)
+  child.lua("require('org-preview').toggle_sync()")
+  vim.wait(300)
+  proc:kill()
+  local last = events()[#events()]
+  eq({ last.on, last.index }, { true, 2 })
+end
+
+T["sync = false starts with the page's sync off"] = function()
+  child.lua(([[require('org-preview').setup({ open = false, port = %d, sync = false })]]):format(PORT))
+  child.cmd("OrgPreview")
+  vim.wait(300)
+  local events, proc = sync_stream()
+  proc:kill()
+  eq(events()[#events()].on, false)
+end
+
+-- Two sections of 40 lines each: section 1 is lines 1-41, section 2 lines 42-82.
+local function set_long_doc()
+  child.lua([[
+    local lines = { '* One' }
+    for i = 1, 40 do lines[#lines + 1] = 'one ' .. i end
+    lines[#lines + 1] = '* Two'
+    for i = 1, 40 do lines[#lines + 1] = 'two ' .. i end
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+  ]])
+end
+
+local function scroll(index, fraction, ratio)
+  return select(2, H.post(URL .. "scroll", vim.json.encode({ index = index, fraction = fraction, ratio = ratio })))
+end
+
+local function view()
+  return child.lua_get("{ vim.fn.line('w0'), vim.fn.line('.') }")
+end
+
+T["POST /scroll puts the anchor at the same relative height and keeps the cursor"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.api.nvim_win_set_cursor(0, { 62, 0 })
+  eq(scroll(2, 0.5, 0.25), 204)
+  -- Anchor (2, 0.5) is line 62 of section 42-82.
+  local row = math.floor(0.25 * child.api.nvim_win_get_height(0))
+  eq(view(), { 62 - row, 62 })
+  eq(scroll(2, 0.5, 0.5), 204)
+  row = math.floor(0.5 * child.api.nvim_win_get_height(0))
+  eq(view(), { 62 - row, 62 })
+end
+
+T["POST /scroll moves the cursor only as far as it has to"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.cmd("set scrolloff=3")
+  eq(scroll(2, 0.5, 0.5), 204)
+  local top, cursor = unpack(view())
+  eq(top, 62 - math.floor(0.5 * child.api.nvim_win_get_height(0)))
+  eq(cursor, top + 3)
+end
+
+T["POST /scroll scrolls the window that shows the buffer when another is current"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  local win = child.api.nvim_get_current_win()
+  child.api.nvim_win_set_cursor(win, { 62, 0 })
+  child.cmd("vsplit | enew")
+  eq(scroll(2, 0.5, 0.5), 204)
+  local info = child.lua_get(("vim.fn.getwininfo(%d)[1].topline"):format(win))
+  eq(info, 62 - math.floor(0.5 * child.api.nvim_win_get_height(win)))
+end
+
+T["POST /scroll does nothing when no window shows the buffer"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.cmd("set hidden | enew")
+  local before = child.lua_get("vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].topline")
+  eq(scroll(2, 0.5, 0.5), 204)
+  eq(child.lua_get("vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].topline"), before)
+end
+
+T["POST /scroll refuses a message without numbers"] = function()
+  child.cmd("OrgPreview")
+  eq(select(2, H.post(URL .. "scroll", '{"index":1}')), 400)
+  eq(select(2, H.post(URL .. "scroll", '{"index":"1","fraction":0,"ratio":0}')), 400)
+end
+
+T["POST /scroll does not push the cursor back to the page"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.cmd("set scrolloff=3")
+  local events, proc = sync_stream()
+  vim.wait(300)
+  local n = #events()
+  -- The cursor sits on line 1 and has to follow the view.
+  eq(scroll(2, 0.5, 0.5), 204)
+  vim.wait(300)
+  -- Only the marker moves; the page keeps its scroll position.
+  eq(#events(), n + 1)
+  local last = events()[n + 1]
+  eq(last.scroll, false)
+  local cursor = child.lua_get("vim.fn.line('.')")
+  eq({ last.index, last.fraction }, { 2, (cursor - 42) / 41 })
+  child.cmd("doautocmd CursorMoved")
+  vim.wait(300)
+  eq(#events(), n + 1)
+  -- A move of the reader's own goes through again.
+  set_cursor(10)
+  vim.wait(2000, function()
+    return #events() > n + 1
+  end)
+  proc:kill()
+  eq(#events() > n + 1, true)
+end
+
+T["POST /scroll counts a closed fold as one row below the view"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.cmd("set scrolloff=3 foldmethod=manual")
+  child.cmd("40,60fold")
+  child.api.nvim_win_set_cursor(0, { 62, 0 })
+  -- Line 30 goes five rows down. The fold and the lines after it fill the
+  -- rest of the window, so the cursor on line 62 is in view.
+  eq(scroll(1, 29 / 41, 5.5 / child.api.nvim_win_get_height(0)), 204)
+  eq(view(), { 25, 62 })
+end
+
+T["POST /scroll counts a closed fold as one row above the target"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.cmd("set scrolloff=0 foldmethod=manual")
+  child.cmd("40,60fold")
+  child.api.nvim_win_set_cursor(0, { 62, 0 })
+  -- Line 62 goes four rows down: line 61, the fold, lines 39 and 38 lie above.
+  eq(scroll(2, 20 / 41, 4.5 / child.api.nvim_win_get_height(0)), 204)
+  eq(view(), { 38, 62 })
+end
+
+local function select_text(index, fraction, text)
+  return select(2, H.post(URL .. "select", vim.json.encode({ index = index, fraction = fraction, text = text })))
+end
+
+local function set_markup_doc()
+  child.lua([==[vim.api.nvim_buf_set_lines(0, 0, -1, false, {
+    '* One', 'plain words', 'This has *bold word* and a [[https://x.org][link text]] here',
+    '* Two', 'plain words',
+  })]==])
+end
+
+T["POST /select sets line and column through markup"] = function()
+  set_markup_doc()
+  child.cmd("OrgPreview")
+  eq(select_text(1, 0.5, "bold word and a link text here"), 204)
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)"), { 3, 10 })
+end
+
+T["POST /select picks the match in the section the anchor names"] = function()
+  set_markup_doc()
+  child.cmd("OrgPreview")
+  eq(select_text(2, 0.5, "plain words"), 204)
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)"), { 5, 0 })
+end
+
+T["POST /select falls back to the anchor's line"] = function()
+  set_markup_doc()
+  child.cmd("OrgPreview")
+  eq(select_text(1, 0.7, "not in the file"), 204)
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)"), { 3, 0 })
+end
+
+T["POST /select opens the buffer when no window shows it"] = function()
+  set_markup_doc()
+  child.cmd("OrgPreview")
+  local buf = child.api.nvim_get_current_buf()
+  child.cmd("set hidden | enew")
+  eq(select_text(1, 0.5, "bold word"), 204)
+  eq(child.api.nvim_get_current_buf(), buf)
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)"), { 3, 10 })
+end
+
+T["POST /select adds the jump to the jumplist"] = function()
+  set_markup_doc()
+  child.cmd("OrgPreview")
+  eq(select_text(1, 0.5, "bold word"), 204)
+  child.cmd("normal! \15")
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)[1]"), 1)
+end
+
+T["POST /select does not push the cursor back to the page"] = function()
+  set_markup_doc()
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  vim.wait(300)
+  local n = #events()
+  eq(select_text(1, 0.5, "bold word"), 204)
+  child.cmd("doautocmd CursorMoved")
+  vim.wait(300)
+  proc:kill()
+  eq(#events(), n)
+end
+
+T["POST /scroll and /select are ignored while sync is off"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.lua("require('org-preview').toggle_sync()")
+  eq(scroll(2, 0.5, 0.5), 204)
+  eq(view(), { 1, 1 })
+  eq(select_text(2, 0.5, "two 20"), 204)
+  eq(child.lua_get("vim.api.nvim_win_get_cursor(0)"), { 1, 0 })
+end
+
 T["deleting the buffer stops the preview"] = function()
   child.cmd("OrgPreview")
   vim.wait(500)

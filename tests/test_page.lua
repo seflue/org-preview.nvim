@@ -109,4 +109,15 @@ T["build sends org link clicks to Neovim and maps history to the jumplist"] = fu
   eq(html:find("es.addEventListener('reveal'", 1, true) ~= nil, true)
 end
 
+T["build places Neovim's cursor on a sync event, outside main"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  local marker = html:find('<div id="org-preview-cursor"', 1, true)
+  eq(marker ~= nil, true)
+  -- morphdom patches only <main>; an update must not remove the marker.
+  eq(html:find("</main>", 1, true) < marker, true)
+  eq(html:find("es.addEventListener('sync'", 1, true) ~= nil, true)
+  -- Lets the scroll listener tell its own scrolls from the reader's.
+  eq(html:find("scrollCausedBySync", 1, true) ~= nil, true)
+end
+
 return T

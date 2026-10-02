@@ -40,6 +40,7 @@ rendered on every change, unsaved, and pushed to the open tab.
     "OrgPreviewStop",
     "OrgPreviewMermaidToggle",
     "OrgPreviewFollowToggle",
+    "OrgPreviewSyncToggle",
   },
   opts = {},
 }
@@ -66,6 +67,8 @@ require("org-preview").setup({})
   neo) and the classic (dagre) Mermaid style; the open page redraws them
 - =:OrgPreviewFollowToggle= — stop (or resume) the preview following the
   active Org or markdown buffer
+- =:OrgPreviewSyncToggle= — stop (or resume) sharing the cursor and scroll
+  position between Neovim and the page
 - =:checkhealth org-preview= — verify pandoc and the Neovim version
 
 A click on an Org link in the page (=file:=, =::*Heading=, =[[*Heading]]=,
@@ -88,6 +91,7 @@ require("org-preview").setup({
   open = true,          -- open the browser when :OrgPreview starts the server
   csl = nil,            -- citation style (.csl) for pandoc; nil = Chicago author-date
   follow = true,        -- the preview follows the active Org or markdown buffer
+  sync = true,          -- cursor and scroll position are shared with the page
   on_navigate = nil,    -- fun(bufnr, filetype): return true to take a buffer over
 })
 #+end_src

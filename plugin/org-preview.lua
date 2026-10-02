@@ -19,6 +19,10 @@ vim.api.nvim_create_user_command("OrgPreviewFollowToggle", function()
   require("org-preview").toggle_follow()
 end, { desc = "Turn the preview following the active buffer off or on" })
 
+vim.api.nvim_create_user_command("OrgPreviewSyncToggle", function()
+  require("org-preview").toggle_sync()
+end, { desc = "Turn sharing the cursor and scroll position with the page off or on" })
+
 vim.api.nvim_create_user_command("OrgPreviewStop", function()
   require("org-preview").stop()
 end, { desc = "Stop the org preview server" })

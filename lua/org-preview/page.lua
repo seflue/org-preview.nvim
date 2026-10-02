@@ -176,6 +176,90 @@ es.addEventListener('reveal', e => {
     if (headingText(copy.textContent) === want) return h.scrollIntoView();
   }
 });
+// Neovim's cursor, as an anchor (see sync.lua): the index of the heading it
+// lies under (0 = before the first) and the fraction of that section above
+// it. The page scrolls so the anchor sits at the same relative height of the
+// viewport as the cursor in its window, and a bar in the left margin marks
+// the spot. syncOn is false while sync is off; the page then neither moves
+// nor sends anything.
+const cursorMarker = document.getElementById('org-preview-cursor');
+let syncOn = true;
+// scrollY right after a scroll the page made itself. A scroll event that
+// still reports it is that scroll's echo, not the reader's.
+let syncScrollY = null;
+const scrollCausedBySync = () => scrollY === syncScrollY;
+// Document y of the top of each section (0 = before the first heading) and
+// of the end of the last one.
+const sectionTops = () => {
+  // Every heading pandoc writes has an id; a raw <h2> in an export block has none.
+  const heads = [...main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6)[id]')];
+  return [main.getBoundingClientRect().top, ...heads.map(h => h.getBoundingClientRect().top),
+          main.getBoundingClientRect().bottom].map(top => scrollY + top);
+};
+const anchorY = ({ index, fraction }) => {
+  const tops = sectionTops();
+  const i = Math.min(index, tops.length - 2);
+  return tops[i] + fraction * (tops[i + 1] - tops[i]);
+};
+// The inverse: the anchor of document height y.
+const yAnchor = y => {
+  const tops = sectionTops();
+  let index = 0;
+  while (index < tops.length - 2 && tops[index + 1] <= y) index++;
+  const height = tops[index + 1] - tops[index];
+  return { index, fraction: height > 0 ? Math.min(Math.max((y - tops[index]) / height, 0), 1) : 0 };
+};
+const placeMarker = y => {
+  cursorMarker.style.top = y + 'px';
+  cursorMarker.style.left = main.getBoundingClientRect().left + scrollX - 12 + 'px';
+};
+es.addEventListener('sync', e => {
+  const s = JSON.parse(e.data);
+  syncOn = s.on;
+  cursorMarker.hidden = !s.on;
+  if (!s.on) return;
+  const y = anchorY(s);
+  // scroll: false moves the marker only, after Neovim moved its view.
+  if (s.scroll !== false) {
+    scrollTo({ top: y - s.ratio * innerHeight, behavior: 'instant' });
+    syncScrollY = scrollY;
+  }
+  placeMarker(y);
+});
+// The reader's scrolling goes to Neovim as the anchor at the middle of the
+// viewport; it shows that line at the middle of its window. Scrolls the
+// page made for Neovim are not sent back, nor are those the layout made
+// (a patch, late diagrams): only a scroll soon after the reader's own
+// input, or while a button is held (the scrollbar), counts.
+let lastInput = -Infinity;
+let pointerHeld = false;
+const noteInput = () => { lastInput = performance.now(); };
+for (const type of ['wheel', 'keydown', 'touchmove']) addEventListener(type, noteInput, { passive: true });
+addEventListener('pointerdown', () => { pointerHeld = true; noteInput(); });
+addEventListener('pointerup', () => { pointerHeld = false; noteInput(); });
+addEventListener('pointercancel', () => { pointerHeld = false; });
+const readerScrolled = () => pointerHeld || performance.now() - lastInput < 500;
+let scrollTimer = null;
+addEventListener('scroll', () => {
+  if (!syncOn || scrollCausedBySync() || !readerScrolled() || scrollTimer) return;
+  scrollTimer = setTimeout(() => {
+    scrollTimer = null;
+    if (!syncOn || scrollCausedBySync()) return;
+    post('scroll', { ...yAnchor(scrollY + innerHeight / 2), ratio: 0.5 }).catch(() => {});
+  }, 100);
+});
+// A selection goes to Neovim as the anchor of its first line, with the text;
+// the cursor lands there. Neovim does not scroll the page for it, so the
+// marker moves here. Link clicks and selections outside the text are left.
+document.addEventListener('mouseup', e => {
+  const sel = getSelection();
+  if (!syncOn || e.target.closest('a') || sel.isCollapsed || !sel.toString().trim()) return;
+  const range = sel.getRangeAt(0);
+  if (!main.contains(range.startContainer) || range.startContainer.parentElement?.closest('#TOC')) return;
+  const y = scrollY + range.getBoundingClientRect().top;
+  placeMarker(y);
+  post('select', { ...yAnchor(y), text: sel.toString().slice(0, 500) }).catch(() => {});
+});
 // The table of contents sits in a sidebar or, toggled, above the text. The
 // page starts with the sidebar; a choice to turn it off outlives a reload
 // while storage is available.
@@ -280,6 +364,10 @@ stage.addEventListener('pointerdown', e => {
 local toc_toggle = [[
 <button type="button" id="org-preview-toc-toggle" aria-pressed="true">Contents</button>]]
 
+-- Outside <main>, so morphdom keeps it. Positioned by the client.
+local cursor_marker = [[
+<div id="org-preview-cursor" hidden></div>]]
+
 -- A <dialog> outside <main>, so morphdom never patches or removes it.
 local overlay = [[
 <dialog id="org-preview-overlay" aria-label="Diagram">
@@ -319,6 +407,7 @@ function M.build(opts)
     opts.fragment,
     "</main>",
     toc_toggle,
+    cursor_marker,
     overlay,
     client_script,
     "</body></html>",

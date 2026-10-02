@@ -1,0 +1,280 @@
+local eq = MiniTest.expect.equality
+local sync = require("org-preview.sync")
+
+local T = MiniTest.new_set()
+
+local function lines(text)
+  return vim.split(text, "\n", { plain = true })
+end
+
+local function org_headings(text)
+  return sync.exported_headings(lines(text), "org")
+end
+
+T["exported_headings"] = MiniTest.new_set()
+
+T["exported_headings"]["lists every org heading"] = function()
+  eq(org_headings("intro\n* A\ntext\n** B\n*** C\n* D"), { 2, 4, 5, 6 })
+  eq(org_headings("just text"), {})
+end
+
+T["exported_headings"]["skips a COMMENT subtree with its children"] = function()
+  eq(org_headings("* A\n* COMMENT B\n** B1\n*** B2\n* C"), { 1, 5 })
+  eq(org_headings("* A\n** COMMENT B\ntext\n** C\n* D"), { 1, 4, 5 })
+end
+
+T["exported_headings"]["reads COMMENT as pandoc does"] = function()
+  -- Verified with pandoc 3.10: a TODO keyword may precede COMMENT, a priority may not.
+  eq(org_headings("* TODO COMMENT a\n* DONE COMMENT b\n* COMMENT\n* x"), { 4 })
+  eq(org_headings("* [#A] COMMENT a\n* COMMENTED\n* comment lower\n* COMMENT:x"), { 1, 2, 3, 4 })
+  eq(org_headings("* NEXT COMMENT a"), { 1 })
+end
+
+T["exported_headings"]["knows custom TODO keywords"] = function()
+  eq(org_headings("#+TODO: NEXT(n) | FIN(f)\n* NEXT COMMENT a\n* FIN COMMENT b\n* c"), { 4 })
+end
+
+T["exported_headings"]["skips noexport subtrees"] = function()
+  eq(org_headings("* A\n* B :noexport:\n** B1\n* C :x:noexport:y:\n* D"), { 1, 5 })
+  eq(org_headings("* A :noexport:  \n* B\t:noexport:\n* C"), { 3 })
+end
+
+T["exported_headings"]["keeps ARCHIVE and other tags"] = function()
+  eq(org_headings("* A :ARCHIVE:\n** B\n* C :work:"), { 1, 2, 3 })
+end
+
+T["exported_headings"]["matches tags case-sensitively and only at the end"] = function()
+  eq(org_headings("* A :NoExport:\n* B :noexport:x\n* C :noexport: x"), { 1, 2, 3 })
+end
+
+T["exported_headings"]["lets EXCLUDE_TAGS replace the default"] = function()
+  eq(org_headings("#+EXCLUDE_TAGS: skip\n* A :noexport:\n* B :skip:\n* C"), { 2, 4 })
+  eq(org_headings("#+exclude_tags: x y\n* A :x:\n* B :y:\n* C :noexport:"), { 4 })
+end
+
+T["exported_headings"]["reads EXCLUDE_TAGS from anywhere in the file"] = function()
+  eq(org_headings("* A :noexport:\n#+EXCLUDE_TAGS: skip\n* B :skip:"), { 1 })
+end
+
+T["exported_headings"]["accumulates several EXCLUDE_TAGS lines"] = function()
+  eq(org_headings("#+EXCLUDE_TAGS: a\n#+EXCLUDE_TAGS: b\n* A :a:\n* B :b:\n* C"), { 5 })
+end
+
+T["exported_headings"]["lets an empty EXCLUDE_TAGS exclude nothing"] = function()
+  eq(org_headings("#+EXCLUDE_TAGS:\n* A :noexport:\n* B"), { 2, 3 })
+end
+
+T["exported_headings"]["ignores stars inside blocks"] = function()
+  eq(org_headings("* A\n#+begin_src org\n* fake\n#+end_src\n* B"), { 1, 5 })
+  eq(org_headings("* A\n#+BEGIN_EXAMPLE\n* fake\n#+END_EXAMPLE\n#+begin_quote\n* q\n#+end_quote\n* B"), { 1, 8 })
+  -- An end line of another block type does not close the block.
+  eq(org_headings("* A\n#+begin_src\n* f\n#+end_example\n* g\n#+end_src\n* B"), { 1, 7 })
+end
+
+T["exported_headings"]["ignores a block that is never closed"] = function()
+  -- Pandoc reads an open #+begin_x without its #+end_x as text, as in the middle of typing.
+  eq(org_headings("* A\n#+begin_src\n* B\n#+end_example\n* C"), { 1, 3, 5 })
+  eq(org_headings("* A\n#+begin_quote\n* B"), { 1, 3 })
+end
+
+T["exported_headings"]["ignores stars inside dynamic blocks"] = function()
+  eq(org_headings("* A\n#+begin: clocktable\n* fake\n#+end:\n* B"), { 1, 5 })
+  eq(org_headings("* A\n#+begin: x\n* B"), { 1, 3 })
+end
+
+T["exported_headings"]["leaves out headings deeper than six stars"] = function()
+  eq(org_headings("* A\n****** F\n******* G\n* B"), { 1, 2, 4 })
+  -- They still end and drop subtrees.
+  eq(org_headings("****** A :noexport:\n******* B\n****** C"), { 3 })
+  eq(org_headings("* A :noexport:\n******* B\n* C"), { 3 })
+end
+
+T["exported_headings"]["stops at the OPTIONS H level"] = function()
+  eq(org_headings("#+OPTIONS: H:2\n* A\n** B\n*** C\n* D"), { 2, 3, 5 })
+  eq(org_headings("#+OPTIONS: toc:nil H:1 num:t\n* A\n** B"), { 2 })
+  eq(org_headings("#+OPTIONS: H:9\n****** A\n******* B"), { 2 })
+  eq(org_headings("* A\n** B\n#+OPTIONS: H:1"), { 1 })
+end
+
+T["exported_headings"]["ignores directives inside blocks"] = function()
+  eq(org_headings("#+begin_src org\n#+EXCLUDE_TAGS: skip\n#+end_src\n* A :noexport:\n* B"), { 5 })
+end
+
+T["exported_headings"]["ignores indented stars and stars without a space"] = function()
+  eq(org_headings("* A\n  * item\n*B\n* B"), { 1, 4 })
+end
+
+T["exported_headings"]["lists markdown ATX headings"] = function()
+  eq(
+    sync.exported_headings(lines("intro\n# A\ntext\n## B\n###### C\n####### no\n#tag\n# D #"), "markdown"),
+    { 2, 4, 5, 8 }
+  )
+end
+
+T["exported_headings"]["lists indented and setext markdown headings"] = function()
+  eq(sync.exported_headings(lines("   # A\n    # code\n# B"), "markdown"), { 1, 3 })
+  eq(sync.exported_headings(lines("Title\n=====\ntext\n\nSub\n---\ntext"), "markdown"), { 1, 5 })
+  eq(sync.exported_headings(lines("Two\nline title\n---"), "markdown"), { 1 })
+  eq(sync.exported_headings(lines("Sub\n -  \nx"), "markdown"), { 1 })
+end
+
+T["exported_headings"]["does not read a rule or a list item as setext"] = function()
+  eq(sync.exported_headings(lines("text\n\n---\nmore\n\n- item\n---"), "markdown"), {})
+  eq(sync.exported_headings(lines("> quote\n---\n```\ncode\n```\n---"), "markdown"), {})
+  eq(sync.exported_headings(lines("# A\n---"), "markdown"), { 1 })
+end
+
+T["exported_headings"]["skips markdown fenced code"] = function()
+  local md = "# A\n```sh\n# comment\n```\n~~~\n# also\n~~~\n# B\n````\n```\n# in\n````\n# C"
+  eq(sync.exported_headings(lines(md), "markdown"), { 1, 8, 13 })
+end
+
+T["exported_headings"]["does not apply the org drop rule to markdown"] = function()
+  eq(sync.exported_headings(lines("# A :noexport:\n# COMMENT b"), "markdown"), { 1, 2 })
+end
+
+T["anchors"] = MiniTest.new_set()
+
+-- 10 lines; sections: 0 = 1..2, 1 = 3..5, 2 = 6..10.
+local headings = { 3, 6 }
+
+T["anchors"]["place a line before the first heading in section 0"] = function()
+  eq(sync.line_to_anchor(headings, 1, 10), { index = 0, fraction = 0 })
+  eq(sync.line_to_anchor(headings, 2, 10), { index = 0, fraction = 0.5 })
+  eq(sync.line_to_anchor({}, 4, 8), { index = 0, fraction = 0.375 })
+end
+
+T["anchors"]["place a heading line at fraction 0 of its section"] = function()
+  eq(sync.line_to_anchor(headings, 3, 10), { index = 1, fraction = 0 })
+  eq(sync.line_to_anchor(headings, 6, 10), { index = 2, fraction = 0 })
+end
+
+T["anchors"]["measure the fraction by line offset over section length"] = function()
+  eq(sync.line_to_anchor(headings, 4, 10), { index = 1, fraction = 1 / 3 })
+  eq(sync.line_to_anchor(headings, 5, 10), { index = 1, fraction = 2 / 3 })
+end
+
+T["anchors"]["end the last section at the last line"] = function()
+  eq(sync.line_to_anchor(headings, 10, 10), { index = 2, fraction = 4 / 5 })
+  eq(sync.anchor_to_line(headings, { index = 2, fraction = 0.8 }, 10), 10)
+end
+
+T["anchors"]["map an anchor back to a line"] = function()
+  eq(sync.anchor_to_line(headings, { index = 0, fraction = 0 }, 10), 1)
+  eq(sync.anchor_to_line(headings, { index = 1, fraction = 0 }, 10), 3)
+  eq(sync.anchor_to_line(headings, { index = 1, fraction = 0.5 }, 10), 4)
+  eq(sync.anchor_to_line({}, { index = 0, fraction = 0.5 }, 8), 5)
+end
+
+T["anchors"]["round-trip every line"] = function()
+  for _, hs in ipairs({ {}, { 1 }, { 3, 6 }, { 2, 3, 10 } }) do
+    for line = 1, 10 do
+      eq({ hs, line, sync.anchor_to_line(hs, sync.line_to_anchor(hs, line, 10), 10) }, { hs, line, line })
+    end
+  end
+end
+
+T["anchors"]["clamp stray anchors into the document"] = function()
+  eq(sync.anchor_to_line(headings, { index = 9, fraction = 0.5 }, 10), 8)
+  eq(sync.anchor_to_line(headings, { index = 1, fraction = 7 }, 10), 5)
+  eq(sync.anchor_to_line(headings, { index = 1, fraction = -1 }, 10), 3)
+end
+
+T["find_in_section"] = MiniTest.new_set()
+
+local doc = lines(table.concat({
+  "#+TITLE: Doc", -- 1
+  "Preamble words here.", -- 2
+  "* First", -- 3
+  "Some *bold* and =code= text,", -- 4
+  "see [[https://example.org/x][the docs]] now.", -- 5
+  "A hard-wrapped sentence that", -- 6
+  "continues on the next line.", -- 7
+  "* Second", -- 8
+  "Repeat me. Other text.", -- 9
+  "Filler.", -- 10
+  "Filler.", -- 11
+  "Filler.", -- 12
+  "Repeat me again.", -- 13
+}, "\n"))
+local doc_headings = { 3, 8 }
+
+local function find(index, fraction, text)
+  return sync.find_in_section(doc, doc_headings, { index = index, fraction = fraction }, text)
+end
+
+T["find_in_section"]["finds plain text with its column"] = function()
+  local line, col = find(1, 0, "bold")
+  eq({ line, col }, { 4, 6 })
+end
+
+T["find_in_section"]["finds text across inline markup"] = function()
+  local line, col = find(1, 0, "Some bold and code text")
+  eq({ line, col }, { 4, 0 })
+end
+
+T["find_in_section"]["finds text across a link target"] = function()
+  local line, col = find(1, 0, "see the docs now")
+  eq({ line, col }, { 5, 0 })
+end
+
+T["find_in_section"]["finds text across a hard line wrap"] = function()
+  local line, col = find(1, 0, "sentence that continues on")
+  eq({ line, col }, { 6, 15 })
+end
+
+T["find_in_section"]["ignores case and typographic punctuation"] = function()
+  local line, col = find(1, 0, "HARD\226\128\147WRAPPED")
+  eq({ line, col }, { 6, 2 })
+end
+
+T["find_in_section"]["searches the heading line too"] = function()
+  local line, col = find(2, 0, "Second")
+  eq({ line, col }, { 8, 2 })
+end
+
+T["find_in_section"]["searches section 0 before the first heading"] = function()
+  local line, col = find(0, 0, "words here")
+  eq({ line, col }, { 2, 9 })
+end
+
+T["find_in_section"]["searches only the anchored section"] = function()
+  eq(find(2, 0, "Preamble words"), nil)
+  eq(find(1, 0, "Repeat me"), nil)
+end
+
+T["find_in_section"]["uses the first line of a multi-line selection"] = function()
+  local line, col = find(1, 0, "Some bold\nsomething that is not in the source")
+  eq({ line, col }, { 4, 0 })
+end
+
+T["find_in_section"]["uses only the first few words"] = function()
+  local line, col = find(1, 0, "Some bold and code text see the docs now not really in there")
+  eq({ line, col }, { 4, 0 })
+end
+
+T["find_in_section"]["takes the occurrence nearest the anchor"] = function()
+  local first = { find(2, 0, "Repeat me") }
+  local last = { find(2, 1, "Repeat me") }
+  eq({ first[1], first[2] }, { 9, 0 })
+  eq({ last[1], last[2] }, { 13, 0 })
+end
+
+T["find_in_section"]["matches whole words only"] = function()
+  local text = lines("* A\nconcatenate the cat")
+  local line, col = sync.find_in_section(text, { 1 }, { index = 1, fraction = 0 }, "cat")
+  eq({ line, col }, { 2, 16 })
+end
+
+T["find_in_section"]["returns nil on a miss"] = function()
+  eq(find(1, 0, "no such text"), nil)
+  eq(find(1, 0, "bold text"), nil)
+end
+
+T["find_in_section"]["returns nil without words to search"] = function()
+  eq(find(1, 0, ""), nil)
+  eq(find(1, 0, "  \n "), nil)
+  eq(find(1, 0, "*** ..."), nil)
+end
+
+return T

@@ -30,6 +30,7 @@
        "OrgPreviewStop",
        "OrgPreviewMermaidToggle",
        "OrgPreviewFollowToggle",
+       "OrgPreviewSyncToggle",
      },
      opts = {},
    }
@@ -63,6 +64,9 @@
     following the active buffer (see Links and following below). Turned
     on, the preview switches to the current buffer right away. The switch
     lasts until the next =setup()=.
+  - =:OrgPreviewSyncToggle= — turn off (or back on) sharing the cursor and
+    scroll position between Neovim and the page (see Scroll sync below).
+    The switch lasts until the next =setup()=.
 
 * Configuration
 
@@ -110,6 +114,10 @@
     -- shows it in the preview. :OrgPreviewFollowToggle switches while
     -- the preview runs.
     follow = true,
+
+    -- Share the cursor and scroll position between Neovim and the page.
+    -- :OrgPreviewSyncToggle switches while the preview runs.
+    sync = true,
 
     -- Called as on_navigate(bufnr, filetype) before the preview follows
     -- a buffer. Return true to take the buffer over (e.g. hand markdown
@@ -207,6 +215,47 @@
   body of at most 4 KiB, so another site open in the browser cannot make
   Neovim open anything.
 
+* Scroll sync
+
+  Neovim and the page share their position. =sync = false= or
+  =:OrgPreviewSyncToggle= turns this off.
+
+  - Moving the cursor in the previewed buffer scrolls the page so that
+    the cursor's text sits at the same relative height in the viewport as
+    the cursor in its window. A thin bar in the page's left margin marks
+    the cursor's place.
+  - Scrolling the page scrolls the window that shows the buffer: the
+    current window if it shows it, otherwise the most recently used one;
+    with no such window nothing happens. The cursor stays where it is,
+    except as far as =scrolloff= forces it.
+  - Selecting text in the page with the mouse jumps Neovim to that text,
+    line and column, in the same window. If no window shows the buffer,
+    it opens in the current one. Nothing is selected in Neovim. A plain
+    click or a link click does not jump.
+
+  Pandoc's Org reader reports no source positions, so a position is the
+  number of an exported heading plus the fraction travelled through its
+  section; the text before the first heading counts as section 0. Headings
+  that pandoc leaves out are skipped when counting: =COMMENT= headings and
+  headings tagged =noexport=, with their whole subtree. =#+EXCLUDE_TAGS:=
+  replaces the default tag, so with =#+EXCLUDE_TAGS: skip= the =noexport=
+  headings are exported. =:ARCHIVE:= headings stay. =#+SELECT_TAGS:= is not
+  supported. Like pandoc, it counts only levels 1 to 6, only down to
+  =#+OPTIONS: H:n=, and ignores a =#+begin_= block that has no =#+end_=.
+  Markdown buffers count ATX and setext headings, not those inside
+  blockquotes and lists, which makes the count drift when a document has
+  them.
+
+  A selection is looked up in its section by its words, tolerating markup
+  and line breaks between them; for a multi-line selection the first line
+  is used. If the text is not found, Neovim goes to the line at the same
+  fraction of the section. Because the match is by section, a page that
+  has not yet re-rendered after an edit may land a little off.
+
+  The page sends =POST /scroll= and =POST /select=, under the same Origin
+  and size rules as =/open=. Scrolling with =zt=, =C-e= or the wheel in
+  Neovim does not move the page; only cursor moves do.
+
 * Images
 
   Local image links such as =[[file:img.png]]= or =[[../img/x.png]]= are
@@ -233,7 +282,7 @@
 
 * Limitations
 
-  - No cursor or scroll synchronisation between Neovim and the browser;
-    the page scrolls only to the heading a clicked link led to.
+  - Scrolling in Neovim without moving the cursor does not move the page
+    (see Scroll sync).
   - The page title stays that of the buffer the page was loaded for.
   - No agenda views; the preview shows the file as a document.

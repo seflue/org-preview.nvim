@@ -217,3 +217,16 @@ body.org-preview-toc-sidebar #TOC {
 body.org-preview-toc-sidebar #TOC ul {
   padding-left: 1.2em;
 }
+
+/* Neovim's cursor in the page: a bar in the left margin, centred on the
+   spot the client puts it at. */
+#org-preview-cursor {
+  position: absolute;
+  width: 4px;
+  height: 1.4em;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--org-note);
+  opacity: 0.5;
+  pointer-events: none;
+}

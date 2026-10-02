@@ -4,6 +4,7 @@ local links = require("org-preview.links")
 local orgmode = require("org-preview.orgmode")
 local page = require("org-preview.page")
 local server = require("org-preview.server")
+local sync = require("org-preview.sync")
 
 local M = {}
 
@@ -17,6 +18,7 @@ M.defaults = {
   csl = nil, -- citation style file for the pandoc backend; nil = Chicago author-date
   mermaid_style = "classic", -- "classic" (dagre, classic look) or "modern" (ELK layout, neo look)
   follow = true, -- the preview follows the active org or markdown buffer
+  sync = true, -- cursor and scroll position are shared between Neovim and the page
   -- on_navigate(bufnr, filetype) runs before the preview follows a buffer;
   -- returning true means the hook took it over and the preview stays.
   on_navigate = nil,
@@ -36,6 +38,13 @@ local state = {
   port = nil, -- port bound on the first start; reused so open tabs reconnect
   mermaid_style = nil, -- set by :OrgPreviewMermaidToggle; nil = opts.mermaid_style
   follow = nil, -- set by :OrgPreviewFollowToggle; nil = opts.follow
+  sync = nil, -- set by :OrgPreviewSyncToggle; nil = opts.sync
+  sync_timer = nil, -- throttles cursor pushes
+  sync_win = nil, -- window the next throttled push reads the cursor from
+  sync_sent = nil, -- last sync payload pushed, as JSON
+  sync_quiet = nil, -- { win, line }: cursor the page already shows; no push while it stays
+  recent_win = nil, -- window that last showed the previewed buffer in use
+  headings = nil, -- { buf, tick, list }: exported headings of the previewed buffer
   reveal = nil, -- { buf, heading? }: scrolled to once that buffer is rendered next
 }
 
@@ -46,6 +55,105 @@ end
 -- Open pages re-render their diagrams in the pushed style.
 local function push_mermaid_style()
   server.push(page.mermaid_styles[mermaid_style()], "mermaid")
+end
+
+local function syncing()
+  if state.sync == nil then
+    return M.opts.sync
+  end
+  return state.sync
+end
+
+-- The window the page and Neovim share: the current one if it has the
+-- previewed buffer, else the one that last had it in use, else the first
+-- that has it. Only windows of this tab page count; others are not visible.
+local function sync_window()
+  local current = vim.api.nvim_get_current_win()
+  if vim.api.nvim_win_get_buf(current) == state.buf then
+    return current
+  end
+  local wins = vim.api.nvim_tabpage_list_wins(0)
+  local recent = state.recent_win
+  if recent and vim.tbl_contains(wins, recent) and vim.api.nvim_win_get_buf(recent) == state.buf then
+    return recent
+  end
+  for _, win in ipairs(wins) do
+    if vim.api.nvim_win_get_buf(win) == state.buf then
+      return win
+    end
+  end
+end
+
+-- Exported headings are only recomputed once the buffer has changed.
+local function exported_headings(buf)
+  local tick = vim.api.nvim_buf_get_changedtick(buf)
+  local cached = state.headings
+  if not (cached and cached.buf == buf and cached.tick == tick) then
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    cached = { buf = buf, tick = tick, list = sync.exported_headings(lines, vim.bo[buf].filetype) }
+    state.headings = cached
+  end
+  return cached.list
+end
+
+-- Tells the page where the cursor is: the anchor of its line and its height
+-- in the window, as a fraction (0 top, 1 bottom). With sync off the page is
+-- told so instead. Unless forced, an unchanged message is not sent again.
+-- With `marker_only` the page moves its marker and keeps its scroll position.
+local function push_sync(force, win, marker_only)
+  if not (state.buf and vim.api.nvim_buf_is_valid(state.buf) and server.running()) then
+    return
+  end
+  local payload = { on = false }
+  if syncing() then
+    win = win or sync_window()
+    if not (win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == state.buf) then
+      return
+    end
+    local line = vim.api.nvim_win_get_cursor(win)[1]
+    -- A cursor that only moved because the page scrolled or selected is
+    -- already where the page has it; echoing it back would make the page jump.
+    local quiet = state.sync_quiet
+    if quiet and not force then
+      if quiet.win == win and quiet.line == line then
+        return
+      end
+      state.sync_quiet = nil
+    end
+    local anchor = sync.line_to_anchor(exported_headings(state.buf), line, vim.api.nvim_buf_line_count(state.buf))
+    local winline = vim.api.nvim_win_call(win, vim.fn.winline)
+    payload = {
+      on = true,
+      index = anchor.index,
+      fraction = anchor.fraction,
+      ratio = math.max(0, math.min((winline - 0.5) / vim.api.nvim_win_get_height(win), 1)),
+    }
+    if marker_only then
+      payload.scroll = false
+    end
+  end
+  local json = vim.json.encode(payload)
+  if force or json ~= state.sync_sent then
+    state.sync_sent = json
+    server.push(payload, "sync")
+  end
+end
+
+-- Holding a motion key moves the cursor faster than the page needs to follow.
+-- The push reads the cursor when the timer fires, so none is lost.
+local function schedule_sync(win)
+  state.sync_win = win
+  state.sync_timer = state.sync_timer or vim.uv.new_timer()
+  if state.sync_timer:is_active() then
+    return
+  end
+  state.sync_timer:start(
+    30,
+    0,
+    vim.schedule_wrap(function()
+      push_sync(false, state.sync_win)
+    end)
+  )
 end
 
 ---@param opts table|nil
@@ -73,8 +181,10 @@ function M.setup(opts)
   end
   state.mermaid_style = nil
   state.follow = nil
+  state.sync = nil
   if server.running() then
     push_mermaid_style()
+    push_sync(true)
   end
 end
 
@@ -116,6 +226,8 @@ local function render()
       server.push({ heading = state.reveal.heading or vim.NIL }, "reveal", { replay = false })
       state.reveal = nil
     end
+    -- New content shifts what the cursor's anchor points at.
+    push_sync(true)
   end, cwd)
 end
 
@@ -194,6 +306,25 @@ local function preview(buf, backend)
     buffer = buf,
     desc = "org-preview: re-render after a change",
     callback = schedule_render,
+  })
+  vim.api.nvim_create_autocmd("CursorMoved", {
+    group = state.buf_augroup,
+    buffer = buf,
+    desc = "org-preview: show the cursor position in the page",
+    callback = function()
+      state.recent_win = vim.api.nvim_get_current_win()
+      if syncing() then
+        schedule_sync(state.recent_win)
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd({ "WinEnter", "BufWinEnter" }, {
+    group = state.buf_augroup,
+    buffer = buf,
+    desc = "org-preview: remember the window in use",
+    callback = function()
+      state.recent_win = vim.api.nvim_get_current_win()
+    end,
   })
   vim.api.nvim_create_autocmd("BufUnload", {
     group = state.buf_augroup,
@@ -328,7 +459,125 @@ local function jump(msg)
   vim.cmd.normal({ args = { math.abs(delta) .. (delta < 0 and "\15" or "\t") }, bang = true })
 end
 
-local messages = { open = open_link, jump = jump }
+local function finite(n)
+  return type(n) == "number" and n == n and math.abs(n) ~= math.huge
+end
+
+local function parse_anchor(msg)
+  if finite(msg.index) and finite(msg.fraction) then
+    return { index = math.max(0, math.floor(msg.index)), fraction = msg.fraction }
+  end
+end
+
+-- Calls inside nvim_win_call. A closed fold is one row, and
+-- nvim_win_text_height does not know: it gives 1 for every line of the fold.
+local function fold_start(line)
+  local first = vim.fn.foldclosed(line)
+  return first == -1 and line or first
+end
+
+-- Line `top` as first row, the last line that fits whole in the window.
+local function bottom_line(win, top)
+  local height = vim.api.nvim_win_get_height(win)
+  local count = vim.api.nvim_buf_line_count(state.buf)
+  local line, used = top, 0
+  while line <= count do
+    local rows = vim.api.nvim_win_text_height(win, { start_row = line - 1, end_row = line - 1 }).all
+    if used + rows > height then
+      break
+    end
+    used = used + rows
+    local last = vim.fn.foldclosedend(line)
+    line = (last == -1 and line or last) + 1
+  end
+  return math.max(top, line - 1)
+end
+
+-- POST /scroll {index, fraction, ratio}: the page's viewport shows the anchor
+-- at `ratio` of its height; the window gets that line at the same relative
+-- height. The cursor stays unless it would leave the window (scrolloff).
+local function scroll(msg)
+  local anchor = parse_anchor(msg)
+  if not (anchor and finite(msg.ratio)) then
+    return 400, "index, fraction, ratio: numbers expected"
+  end
+  local win = syncing() and state.buf and sync_window()
+  if not win then
+    return
+  end
+  local count = vim.api.nvim_buf_line_count(state.buf)
+  local target = sync.anchor_to_line(exported_headings(state.buf), anchor, count)
+  local height = vim.api.nvim_win_get_height(win)
+  local row = math.min(math.floor(math.max(0, math.min(msg.ratio, 1)) * height), height - 1)
+  -- Neovim shows the cursor first, so it has to be inside the new view.
+  local scrolloff = vim.wo[win].scrolloff
+  if scrolloff < 0 then
+    scrolloff = vim.o.scrolloff
+  end
+  scrolloff = math.min(scrolloff, math.floor((height - 1) / 2))
+  local before = vim.api.nvim_win_get_cursor(win)[1]
+  local after = vim.api.nvim_win_call(win, function()
+    -- Wrapped lines take several rows; step up until `row` rows lie above.
+    local top, used = fold_start(target), 0
+    while top > 1 do
+      local above = fold_start(top - 1)
+      local rows = vim.api.nvim_win_text_height(win, { start_row = above - 1, end_row = above - 1 }).all
+      if used + rows > row then
+        break
+      end
+      used = used + rows
+      top = above
+    end
+    local bottom = bottom_line(win, top)
+    local lowest = top == 1 and 1 or top + scrolloff
+    local highest = bottom >= count and count or bottom - scrolloff
+    local cursor = math.max(lowest, math.min(before, highest))
+    vim.fn.winrestview({ topline = top, lnum = cursor })
+    return vim.api.nvim_win_get_cursor(win)[1]
+  end)
+  state.sync_quiet = { win = win, line = after }
+  -- The page keeps its scroll position; only its marker has to follow.
+  if after ~= before then
+    push_sync(true, win, true)
+  end
+end
+
+-- POST /select {index, fraction, text}: the reader selected `text` in the
+-- page. The cursor goes to where it is in the buffer (or to the anchor's
+-- line when the text is not found), in the window that shows the buffer or,
+-- without one, in the current window. The page stays as it is: it already
+-- shows the spot, and a push would scroll it under the reader's selection.
+local function select_text(msg)
+  local anchor = parse_anchor(msg)
+  if not (anchor and type(msg.text) == "string") then
+    return 400, "index, fraction, text: numbers and a string expected"
+  end
+  if not (syncing() and state.buf) then
+    return
+  end
+  local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
+  local headings = exported_headings(state.buf)
+  local line, col = sync.find_in_section(lines, headings, anchor, msg.text)
+  if not line then
+    line, col = sync.anchor_to_line(headings, anchor, #lines), 0
+  end
+  local win = sync_window() or vim.api.nvim_get_current_win()
+  local ok, err = pcall(vim.api.nvim_win_call, win, function()
+    vim.cmd("normal! m'")
+    if vim.api.nvim_win_get_buf(win) ~= state.buf then
+      vim.api.nvim_win_set_buf(win, state.buf)
+    end
+  end)
+  if not ok then
+    return refuse(409, tostring(err))
+  end
+  vim.api.nvim_set_current_win(win)
+  vim.api.nvim_win_set_cursor(win, { line, col })
+  vim.cmd("normal! zv")
+  state.sync_quiet = { win = win, line = vim.api.nvim_win_get_cursor(win)[1] }
+end
+
+local messages = { open = open_link, jump = jump, scroll = scroll, select = select_text }
 
 local function start_server()
   local opts = { host = M.opts.host, port = state.port or M.opts.port, handler = handle, messages = messages }
@@ -379,6 +628,8 @@ function M.start()
   -- replayed, in case the style was toggled while the server was down.
   push_mermaid_style()
   preview(buf, backend)
+  -- Tells a page that sync is off before the first render finishes.
+  push_sync(true)
   if started and M.opts.open then
     vim.ui.open(M.url())
   end
@@ -412,11 +663,23 @@ function M.toggle_follow()
   vim.notify("org-preview: follow " .. (state.follow and "on" or "off"))
 end
 
+--- Turn sharing the cursor and scroll position with the page off or on.
+--- The choice lasts until setup().
+function M.toggle_sync()
+  state.sync = not syncing()
+  if server.running() then
+    push_sync(true)
+  end
+  vim.notify("org-preview: sync " .. (state.sync and "on" or "off"))
+end
+
 function M.stop()
-  if state.timer then
-    state.timer:stop()
-    state.timer:close()
-    state.timer = nil
+  for _, name in ipairs({ "timer", "sync_timer" }) do
+    if state[name] then
+      state[name]:stop()
+      state[name]:close()
+      state[name] = nil
+    end
   end
   for _, group in ipairs({ "augroup", "buf_augroup" }) do
     if state[group] then
@@ -430,6 +693,11 @@ function M.stop()
   state.fragment = ""
   state.last_err = nil
   state.reveal = nil
+  state.sync_sent = nil
+  state.sync_win = nil
+  state.sync_quiet = nil
+  state.recent_win = nil
+  state.headings = nil
 end
 
 return M
