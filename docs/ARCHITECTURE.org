@@ -19,9 +19,10 @@ script in the page patches the DOM in place. There is no Node or Python
 process. The server runs on =vim.uv= in the Neovim process, and the only
 external program is the converter.
 
-The way back is small: a click on an Org link in the page, and the
-browser's Back and Forward, reach Neovim as a =POST=. Neovim opens the
-target, and the preview follows whichever Org or markdown buffer is active.
+The way back is small: a click on an Org link in the page, the browser's
+Back and Forward, scrolling and selecting text reach Neovim as a =POST=.
+Neovim opens the target or moves its view, and the preview follows
+whichever Org or markdown buffer is active.
 
 What the plugin exchanges with the programs and files around it. The
 image files are those below the asset root, see HTTP server and security.
@@ -35,7 +36,7 @@ flowchart BT
   pandoc <-->|Org text, HTML fragment| nvim
   files -->|images| nvim
   nvim -->|page, SSE /events, assets| browser
-  browser -->|POST /open, /jump| nvim
+  browser -->|POST /open, /jump, /scroll, /select| nvim
 #+end_src
 
 * Modules
@@ -63,12 +64,13 @@ flowchart TB
 
 | File                          | Responsibility                                                                                                                                                                                  |
 |-------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| =plugin/org-preview.lua=      | Defines =:OrgPreview=, =:OrgPreviewToggle=, =:OrgPreviewStop=, =:OrgPreviewMermaidToggle= and =:OrgPreviewFollowToggle=. Each command requires =org-preview= lazily, so startup loads nothing else.                                                     |
-| =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment, generation counter, timer, two augroups, port, Mermaid style, follow switch, pending reveal). Registers the autocmds, debounces, runs renders, follows the active buffer, routes HTTP paths and handles the page's messages =open= and =jump=. |
+| =plugin/org-preview.lua=      | Defines =:OrgPreview=, =:OrgPreviewToggle=, =:OrgPreviewStop=, =:OrgPreviewMermaidToggle=, =:OrgPreviewFollowToggle= and =:OrgPreviewSyncToggle=. Each command requires =org-preview= lazily, so startup loads nothing else.                                                     |
+| =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment, generation counter, timer, two augroups, port, Mermaid style, follow and sync switches, pending reveal, sync echo guard). Registers the autocmds, debounces, runs renders, follows the active buffer, pushes the cursor position, routes HTTP paths and handles the page's messages =open=, =jump=, =scroll= and =select=. |
 | =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
 | =lua/org-preview/page.lua=    | =build()= assembles the full page: stylesheets, the Mermaid style on =<body>=, =<main>=, the overlay =<dialog>= and the client script, which also sends link clicks and Back/Forward to Neovim. =fragment()= makes checkboxes read-only. |
 | =lua/org-preview/server.lua=  | HTTP server on =vim.uv=. Checks the Host header, answers =/favicon.ico= and =/events= itself, and passes every other GET to the handler that =init.lua= injects. Checks each =POST /<type>= and calls the message handler for that type. Broadcasts SSE messages, plain or named. |
 | =lua/org-preview/links.lua=   | The allowlist of link targets (=parse()=), the search inside a file (=find()=), heading titles, and the check that a file link stays below the project root. Only reads, runs nothing. |
+| =lua/org-preview/sync.lua=    | Pure functions for scroll sync: which headings pandoc exports, a line's anchor and back, and the tolerant search for selected text in a section. Reads lines, touches no buffer or window. |
 | =lua/org-preview/orgmode.lua= | Adapter to nvim-orgmode: =find_id()= looks an =id:= up in its file index.                                                                                                       |
 | =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves image files below the asset root. =root()= and =inside()= are shared with =links.lua=.                                  |
 | =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, and whether nvim-orgmode is there for =id:= links.                                           |
@@ -175,8 +177,9 @@ handler in =init.lua=, since the handlers touch buffers.
 | =GET= anything else       | =init.lua=    | none                                                                                | 404                                                                |
 | =POST /<type>=            | message handler for =<type>= | =Origin=, =Content-Type=, =Content-Length=, body size, JSON object       | 204 or the handler's status; 403, 415, 411, 413, 400 on a failed check; 404 for an unknown type |
 
-Two message types exist, both in =init.lua=: =open= follows a link and
-=jump= walks the jumplist, see Links and following. A handler returns
+Four message types exist, all in =init.lua=: =open= follows a link and
+=jump= walks the jumplist, see Links and following; =scroll= and =select=
+move Neovim's view and cursor, see Scroll sync. A handler returns
 nothing for 204, or a status and a reason.
 
 Notes on each check:
@@ -220,15 +223,16 @@ are. The page lives at =/=, so without this rewrite a relative =src= would
 resolve against the server instead of the file.
 
 A missing file answers 404 and an existing non-image answers 403, so a page
-that passes the Host check can probe whether a file exists. The backlog
-item for this route (orgpreview-0012) lists it as an open decision.
+that passes the Host check can probe whether a file exists. Whether to
+keep this or answer both cases alike is still open.
 
 * Browser side
 
 =page.build()= emits the shell once per page load: stylesheets,
 =<main id="org-preview-root">= with the current fragment, the overlay
 =<dialog>= and the client script. After that the page receives only SSE
-messages, and sends only the POSTs described under Links and following.
+messages, and sends only the POSTs described under Links and following
+and Scroll sync.
 
 ** Rendered nodes survive live updates
 
@@ -327,7 +331,7 @@ the buffer over and the preview stays. Last, =backends.get()= resolves the
 backend for the file type. A custom backend refuses markdown, and the
 buffer is then skipped without a message. Otherwise =preview()= points the
 state at the buffer, recreates the =org-preview-buffer= augroup with the
-render and =BufUnload= autocmds on it, and renders.
+render, scroll sync and =BufUnload= autocmds on it, and renders.
 
 The =follow= option turns this on or off. =:OrgPreviewFollowToggle= flips
 it until the next =setup()=; switched on, it follows the current buffer
@@ -381,8 +385,8 @@ A target is at most 1024 bytes without control characters.
   heading title, then the first occurrence. A miss answers 404.
 
 =open_link()= then records the heading above the target line in
-=state.reveal=. In the window that shows the previewed buffer, or the
-current one, it sets the jump mark (=m'=), switches the window to the
+=state.reveal=. In the window the page and Neovim share (see Scroll
+sync), or the current one, it sets the jump mark (=m'=), switches the window to the
 target buffer and moves the cursor. A switch the window refuses answers
 409. The switch
 fires =BufEnter=, the preview follows, and its render pushes the fragment
@@ -397,10 +401,87 @@ cookies, tags and emphasis markers left out on both sides.
 Each followed link adds a browser history entry with a position counter
 =orgPreview=. On =popstate= the page sends the difference to the entry it
 came from as =POST /jump= with a =delta=, and Neovim runs that many =C-o=
-(negative) or =C-i= in the previewed window. The preview follows the
+(negative) or =C-i= in that same window. The preview follows the
 buffer the jump lands in. =jump= takes a nonzero integer up to 100, else
 400. Entries without the counter, such as =#anchors= inside the page,
 stay the browser's own. Jumps made in Neovim add no browser history.
+
+* Scroll sync
+
+Neovim and the page show the same place. Three things move it: the cursor
+or the view in Neovim, a scroll in the page, and a text selection in the
+page. =sync = false= or =:OrgPreviewSyncToggle= turns all of it off; the
+page is told with a =sync= event ={on: false}= and hides its marker.
+
+** Anchors
+
+pandoc's Org reader keeps no source positions, so the HTML cannot say which
+line made which node. Both sides agree on an anchor instead: the number of
+an exported heading and the fraction of its section, measured to the middle
+of a line. Section 0 is the text before the first heading. Neovim maps
+lines with =sync.line_to_anchor()= and =anchor_to_line()=; the page maps
+pixels with the tops of the =h1= to =h6= that carry an =id= inside =<main>=,
+which are the headings pandoc wrote.
+
+The count only matches if Neovim skips what pandoc skips.
+=sync.exported_headings()= mirrors pandoc's export rule in one place:
+subtrees under a =COMMENT= heading or with an exclude tag go (=noexport=,
+replaced by =#+EXCLUDE_TAGS:= when set), headings deeper than level 6
+or than =#+OPTIONS: H:n= do not count, and stars inside a closed =#+begin_= block are text. A
+toggle that shows comments in the preview would change this function.
+Markdown counts ATX and setext headings.
+
+** Neovim to the page
+
+=CursorMoved= on the previewed buffer, and =WinScrolled= on any window
+that shows it, push a =sync= event with the anchor of the cursor line and
+the cursor's height in the window (=ratio=, 0 top to 1 bottom). The window
+may scroll while another one is current, as a picker does. A 30 ms
+throttle reads the cursor when it fires; an unchanged event is not sent
+again, and the last one is replayed to a page that connects later. The page
+scrolls the anchor to =ratio= of its viewport and moves a bar in the left
+margin there.
+
+** The page to Neovim
+
+#+begin_src mermaid
+flowchart TB
+  cursor["cursor moves or window scrolls"]
+  view["page scrolls the anchor to the same height"]
+  scrollb["reader scrolls the page"]
+  win["window scrolls, cursor stays"]
+  sel["reader selects text"]
+  jumpc["cursor on the text"]
+  cursor -->|SSE sync| view
+  scrollb -->|POST /scroll| win
+  sel -->|POST /select| jumpc
+#+end_src
+
+A scroll counts as the reader's only within 500 ms of a wheel, key, pointer
+or touch event, or while a button is held. Scrolls the page made for a
+=sync= event, and those the layout makes (a patch, a late diagram), are not
+sent. =POST /scroll= carries the anchor at the viewport height that matches
+how far the page is scrolled, so both reach the ends together. Neovim puts
+that line at the same height of the window, counting wrapped lines and
+closed folds by their rows, and moves the cursor only as far as
+=scrolloff= forces.
+
+=POST /select= carries the anchor of the selection's first line and its
+text. =sync.find_in_section()= looks the words up in that section, with
+markup and line breaks allowed between them, and takes the match nearest
+the anchor; without one the anchor's line is used. Neovim sets the jump
+mark, shows the buffer if needed and puts the cursor on line and column.
+
+Both handlers use one window: the current one if it shows the previewed
+buffer, else the one that last did, else the first that does. Links and
+Back and Forward use the same one. =/scroll= without such a window does
+nothing; =/select= opens the buffer in the current window.
+
+After either handler, =state.sync_quiet= holds the window, cursor line and
+top line. Pushes are skipped while the view is still that one, so Neovim
+does not send the page back where it already is. When =/scroll= had to
+move the cursor, Neovim sends a =sync= event with =scroll: false=, which
+moves only the marker.
 
 * Preview lifecycle
 
@@ -433,10 +514,10 @@ previewed one and still not loaded by then. =BufReadPost= then renders the
 reloaded text. =FileChangedShellPost= covers a reload after the file was
 written outside Neovim.
 
-=stop()= stops and closes the timer, deletes both augroups, closes every SSE
+=stop()= stops and closes both timers, deletes both augroups, closes every SSE
 client and the listening socket, and clears the buffer, backend, fragment,
-last error and pending reveal. The remembered port survives, and so do the
-Mermaid style and follow switches. A render still in flight
+last error, pending reveal and the sync state. The remembered port
+survives, and so do the Mermaid style, follow and sync switches. A render still in flight
 finds =server.running()= false and publishes nothing.
 
 * Assets and vendoring
@@ -468,32 +549,3 @@ ones:
 3. =/style/org.css= (TODO keywords, priorities, tags, callout blocks,
    diagram error and overlay)
 4. every URL in the =css= option, water.css by default
-
-* Planned
-
-One backlog item is planned on top of the existing channels. The details
-follow =memories/backlog.org= as of 2026-09-26. Dashed boxes and lines in
-the diagram are planned.
-
-*orgpreview-0002, scroll sync* (state REFINE). Both directions. Neovim to
-browser listens to =CursorMoved= and =WinScrolled= and pushes over SSE,
-where ~replay = false~ already exists for one-off events like a scroll.
-Browser to Neovim is one more message type, =POST /scroll=, on the channel
-that =open= and =jump= use: one more handler in =init.lua=, the server
-checks stay as they are. Stable DOM nodes come from the morphdom rendering
-(orgpreview-0009, done). The backlog does not settle how a scroll position
-maps to a source line.
-
-Scroll sync, one column per direction:
-
-#+begin_src mermaid
-flowchart TB
-  scrollb["reader scrolls the page"]
-  win["Neovim window scrolls"]
-  cursor["CursorMoved, WinScrolled"]
-  view["page scrolls to the cursor"]
-  scrollb -.->|POST /scroll| win
-  cursor -.->|SSE scroll position| view
-  classDef planned stroke-dasharray: 5 5
-  class scrollb,win,cursor,view planned
-#+end_src
