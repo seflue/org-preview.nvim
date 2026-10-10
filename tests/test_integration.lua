@@ -431,6 +431,38 @@ T["POST /scroll refuses a message without numbers"] = function()
   eq(select(2, H.post(URL .. "scroll", '{"index":"1","fraction":0,"ratio":0}')), 400)
 end
 
+T["POST /scroll with an animated scroll does not scroll the page back"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  -- mini.animate turns the new view into steps; each step is a WinScrolled.
+  child.lua([[
+    require('mini.animate').setup({ scroll = { timing = require('mini.animate').gen_timing.linear({ duration = 200, unit = 'total' }) } })
+    _G.redraws = vim.uv.new_timer()
+    _G.redraws:start(0, 10, vim.schedule_wrap(function() vim.cmd('redraw') end))
+  ]])
+  local events, proc = sync_stream()
+  vim.wait(300)
+  local n = #events()
+  eq(scroll(2, 0.5, 0.5), 204)
+  vim.wait(600)
+  child.lua("_G.redraws:stop()")
+  local scrolled = {}
+  for i = n + 1, #events() do
+    if events()[i].scroll ~= false then
+      scrolled[#scrolled + 1] = events()[i]
+    end
+  end
+  eq(scrolled, {})
+  -- Once the page no longer leads, a move in Neovim scrolls it again.
+  set_cursor(5)
+  vim.wait(2000, function()
+    local last = events()[#events()]
+    return last.index == 1 and last.scroll == nil
+  end)
+  proc:kill()
+  eq(events()[#events()].scroll, nil)
+end
+
 T["POST /scroll does not push the cursor back to the page"] = function()
   set_long_doc()
   child.cmd("OrgPreview")
@@ -494,6 +526,29 @@ local function set_markup_doc()
     '* One', 'plain words', 'This has *bold word* and a [[https://x.org][link text]] here',
     '* Two', 'plain words',
   })]==])
+end
+
+T["POST /select with an animated scroll leaves the page's marker where it put it"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.lua([[
+    require('mini.animate').setup({ scroll = { timing = require('mini.animate').gen_timing.linear({ duration = 200, unit = 'total' }) } })
+    _G.redraws = vim.uv.new_timer()
+    _G.redraws:start(0, 10, vim.schedule_wrap(function() vim.cmd('redraw') end))
+  ]])
+  local events, proc = sync_stream()
+  vim.wait(300)
+  local n = #events()
+  -- Far below the view: the window has to scroll, and mini.animate walks it there.
+  eq(select_text(2, 0.5, "two 20"), 204)
+  vim.wait(600)
+  child.lua("_G.redraws:stop()")
+  -- After the lead, the view the animation ended in is the one the guard knows.
+  child.cmd("doautocmd WinScrolled")
+  vim.wait(300)
+  proc:kill()
+  eq(child.lua_get("vim.fn.line('.')"), 62)
+  eq(vim.list_slice(events(), n + 1), {})
 end
 
 T["POST /select sets line and column through markup"] = function()

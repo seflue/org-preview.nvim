@@ -43,6 +43,7 @@ local state = {
   sync_win = nil, -- window the next throttled push reads the cursor from
   sync_sent = nil, -- last sync payload pushed, as JSON
   sync_quiet = nil, -- { win, line, top }: view the page already shows; no push while it stays
+  page_lead = 0, -- vim.uv.now() until which the page leads: only forced pushes go out
   recent_win = nil, -- window that last showed the previewed buffer in use
   headings = nil, -- { buf, tick, list }: exported headings of the previewed buffer
   reveal = nil, -- { buf, heading? }: scrolled to once that buffer is rendered next
@@ -117,6 +118,13 @@ local function push_sync(force, win, marker_only)
       return
     end
     local line = vim.api.nvim_win_get_cursor(win)[1]
+    -- While the reader scrolls or selects in the page, the page leads. The
+    -- window's view trails it, and a smooth-scroll plugin walks view and
+    -- cursor there in steps; sending those would pull the page and its
+    -- marker away from where the reader put them.
+    if not force and vim.uv.now() < state.page_lead then
+      return
+    end
     -- A view that only changed because the page scrolled or selected is
     -- already what the page shows; echoing it back would make the page jump.
     local quiet = state.sync_quiet
@@ -532,6 +540,7 @@ local function scroll(msg)
   if not win then
     return
   end
+  state.page_lead = vim.uv.now() + 500
   local count = vim.api.nvim_buf_line_count(state.buf)
   local target = sync.anchor_to_line(exported_headings(state.buf), anchor, count)
   local height = vim.api.nvim_win_get_height(win)
@@ -596,6 +605,7 @@ local function select_text(msg)
   vim.api.nvim_set_current_win(win)
   vim.api.nvim_win_set_cursor(win, { line, col })
   vim.cmd("normal! zv")
+  state.page_lead = vim.uv.now() + 500
   state.sync_quiet = { win = win, line = vim.api.nvim_win_get_cursor(win)[1], top = view_top(win) }
 end
 
@@ -718,6 +728,7 @@ function M.stop()
   state.sync_sent = nil
   state.sync_win = nil
   state.sync_quiet = nil
+  state.page_lead = 0
   state.recent_win = nil
   state.headings = nil
 end

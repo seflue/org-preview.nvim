@@ -483,6 +483,14 @@ does not send the page back where it already is. When =/scroll= had to
 move the cursor, Neovim sends a =sync= event with =scroll: false=, which
 moves only the marker.
 
+For 500 ms after each =/scroll= and =/select= the page leads: Neovim sends
+no =sync= event of its own, only the marker-only one =/scroll= sends. A
+smooth-scroll plugin in Neovim walks the window's view, and with it the
+cursor, to the new place in steps, each one a =WinScrolled= with a view the
+guard does not know. Without the lead, each step would pull the page back
+towards where it was, and move the marker from where the reader selected to
+the interpolated place of the cursor line.
+
 * Preview lifecycle
 
 One Neovim instance has at most one server and previews one buffer at a
