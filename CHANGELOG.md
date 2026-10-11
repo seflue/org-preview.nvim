@@ -52,6 +52,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Live updates patch the changed nodes with morphdom instead of replacing
   `<body>`; morphdom 2.7.8 is bundled and served from `/vendor/`.
+- The pandoc backend reads Org with `#+OPTIONS: ^:{}`: `file_name` stays as
+  written, only `a_{b}` is a subscript. A `^:` option in the file applies
+  from its line on.
 
 ### Security
 

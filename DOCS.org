@@ -164,7 +164,10 @@
   table of contents and the body, nothing else. It reads =org+smart=
   (typographic quotes and dashes), leaves math as TeX (=--katex=), resolves
   =[cite:@key]= against =#+bibliography:= (=--citeproc=) and wraps priority
-  cookies with a Lua filter. It runs in the directory of the file, so
+  cookies with a Lua filter. Underscores in words stay as written: the
+  default is =#+OPTIONS: ^:{}=, so only =a_{b}= is a subscript. A =^:=
+  option in the file applies from its line on; unlike Emacs, =^:nil= still
+  renders =a_{b}= as a subscript. It runs in the directory of the file, so
   relative paths such as the bibliography resolve next to it. A markdown
   buffer is read as GitHub markdown (=-f gfm=); other backends render Org
   only, so the preview does not follow markdown buffers with them.

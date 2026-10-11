@@ -120,6 +120,21 @@ T["pandoc renders markdown buffers as GitHub markdown, links marked"] = function
   eq(html:find('type="checkbox"', 1, true) ~= nil, true)
 end
 
+T["pandoc keeps underscores in words, braced subscripts still render"] = function()
+  local html = pandoc({ "move agenda_item_spec and H_{2}O" })
+  eq(html:find("move agenda_item_spec and H<sub>2</sub>O", 1, true) ~= nil, true)
+end
+
+T["pandoc follows a sub/superscript option set in the file"] = function()
+  local html = pandoc({ "#+OPTIONS: ^:t", "", "move agenda_item_spec" })
+  eq(html:find("agenda<sub>item</sub>", 1, true) ~= nil, true)
+end
+
+T["pandoc adds no org option to markdown buffers"] = function()
+  eq(backends.get("pandoc", { filetype = "markdown" }).prelude, nil)
+  eq(backends.builtin.pandoc.prelude ~= nil, true)
+end
+
 T["custom backends render org only"] = function()
   MiniTest.expect.error(function()
     backends.get({ cmd = { "cat" } }, { filetype = "markdown" })

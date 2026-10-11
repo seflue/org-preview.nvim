@@ -30,6 +30,10 @@ M.builtin = {
       "--template",
       vim.fs.joinpath(plugin_root, "templates", "pandoc.html"),
     },
+    -- Lines run puts before the source. Only a_{b} is a subscript, so
+    -- identifiers like file_name stay as written. Org options apply from
+    -- where they stand, so a ^: option in the file takes over after it.
+    prelude = { "#+OPTIONS: ^:{}" },
   },
 }
 
@@ -44,6 +48,9 @@ M.builtin = {
 function M.run(backend, lines, cb, cwd)
   if backend.render then
     return backend.render(lines, cb)
+  end
+  if backend.prelude then
+    lines = vim.list_extend(vim.list_slice(backend.prelude), lines)
   end
   local input = table.concat(lines, "\n") .. "\n"
   -- vim.system raises on spawn failure (e.g. ENOENT); report it like any
@@ -94,6 +101,7 @@ function M.get(spec, opts)
     local from = vim.fn.index(b.cmd, "-f") + 2
     assert(from > 1, "pandoc backend without -f")
     b.cmd[from] = "gfm"
+    b.prelude = nil
   end
   return b
 end
