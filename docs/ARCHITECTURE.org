@@ -25,7 +25,7 @@ Neovim opens the target or moves its view, and the preview follows
 whichever Org or markdown buffer is active.
 
 What the plugin exchanges with the programs and files around it. The
-image files are those below the asset root, see HTTP server and security.
+image files are those the rendered page links, see HTTP server and security.
 
 #+begin_src mermaid
 flowchart BT
@@ -72,7 +72,7 @@ flowchart TB
 | =lua/org-preview/links.lua=   | The allowlist of link targets (=parse()=), the search inside a file (=find()=), heading titles, and the check that a file link stays below the project root. Only reads, runs nothing. |
 | =lua/org-preview/sync.lua=    | Pure functions for scroll sync: which headings pandoc exports, a line's anchor and back, and the tolerant search for selected text in a section. Reads lines, touches no buffer or window. |
 | =lua/org-preview/orgmode.lua= | Adapter to nvim-orgmode: =find_id()= looks an =id:= up in its file index.                                                                                                       |
-| =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves image files below the asset root. =root()= and =inside()= are shared with =links.lua=.                                  |
+| =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves the image files the page links. =root()= and =inside()= are used by =links.lua=.                                  |
 | =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, and whether nvim-orgmode is there for =id:= links.                                           |
 | =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. |
 | =templates/pandoc.html=       | pandoc template: the table of contents, then the body. No =<html>= or =<head>=, so pandoc emits a fragment.                                                                                     |
@@ -171,9 +171,9 @@ handler in =init.lua=, since the handlers touch buffers.
 |---------------------------+---------------+-------------------------------------------------------------------------------------+--------------------------------------------------------------------|
 | =GET /favicon.ico=        | =server.lua=  | none                                                                                | 204                                                                |
 | =GET /events=             | =server.lua=  | none                                                                                | SSE stream, starts with the last message per event name            |
-| =GET /=                   | =page.build=  | none                                                                                | 200 page                                                           |
+| =GET /=                   | =page.build=  | none                                                                                | 200 page with =page.csp=                                           |
 | =GET /vendor/x=, =/style/x= | =init.lua=  | =.js=, =.css= or =.woff2=; every path segment safe                                  | 200 file from =assets/=, else 404                                  |
-| ~GET /asset?p=path~       | =asset.serve= | buffer has a file name; path inside the root by name, then by realpath; image type | 200 image; 403 outside the root or not an image; 404 otherwise    |
+| ~GET /asset?p=path~       | =asset.serve= | buffer has a file name; path linked by the page; image type after realpath          | 200 image; 403 not linked or not an image; 404 otherwise          |
 | =GET= anything else       | =init.lua=    | none                                                                                | 404                                                                |
 | =POST /<type>=            | message handler for =<type>= | =Origin=, =Content-Type=, =Content-Length=, body size, JSON object       | 204 or the handler's status; 403, 415, 411, 413, 400 on a failed check; 404 for an unknown type |
 
@@ -202,11 +202,22 @@ Notes on each check:
 - *Static files.* =/vendor/= and =/style/= serve from =assets/=. Only
   =.js=, =.css= and =.woff2= are served, and every path segment must start
   with a letter, digit or underscore. That rules out =..= and dotfiles.
-- *Asset root.* The root is the git root of the previewed file, or its
-  directory outside a repository. =p= is relative to the file's directory
-  or absolute. The path is checked twice, by name after normalizing and
-  again after =fs_realpath= on both sides. A symlink inside the root
-  therefore cannot point out of it. Only regular files with an image
+- *Page scripts.* Raw HTML from the Org file reaches the page as is, so an
+  =onerror= or =javascript:= in it would run in the preview origin and
+  could read =/asset= and =/events=. =GET /= therefore carries
+  =page.csp=: =script-src 'self'= plus the hash of the inline client
+  script, =object-src 'none'= and =base-uri 'none'=. Styles, iframes and
+  images from raw HTML still work. The hash is computed from
+  =client_script= when the module loads, so editing the script keeps it
+  valid.
+- *Linked images.* =/asset= serves only the paths the current page links:
+  =asset.rewrite()= returns them with the fragment as absolute paths of
+  the rendered file, and =asset.serve()= refuses any other =p= by name. A
+  buffer switch before the next render therefore cannot resolve the old
+  page's links against the new file. =p= is relative to the file's directory
+  or absolute. The file decides what is served, wherever it lies; that is
+  safe because of the page CSP, as nothing from the file can read an image
+  and send it on. Only regular files whose resolved path has an image
   extension are served (png, jpg, gif, svg, webp, avif, apng, bmp, ico).
 - *Response headers.* Every 200 and 403 from =/asset= carries
   =Content-Security-Policy: sandbox= and =X-Content-Type-Options: nosniff=.
@@ -220,11 +231,12 @@ Notes on each check:
 path>~. It first decodes HTML entities and strips a =file://= prefix.
 Sources with a URL scheme, a leading =//= or a leading =#= stay as they
 are. The page lives at =/=, so without this rewrite a relative =src= would
-resolve against the server instead of the file.
+resolve against the server instead of the file. The rewritten paths become
+=state.images=, the list =/asset= checks.
 
-A missing file answers 404 and an existing non-image answers 403, so a page
-that passes the Host check can probe whether a file exists. Whether to
-keep this or answer both cases alike is still open.
+A path the page does not link answers 403 whether it exists or not. For a
+linked path, a missing file answers 404 and an existing non-image 403, so
+the file's own links can be probed for existence, nothing else.
 
 * Browser side
 
@@ -379,7 +391,7 @@ A target is at most 1024 bytes without control characters.
   a missing nvim-orgmode.
 - *File links.* =links.resolve_path()= resolves the path against the
   linking file and requires an existing regular file below its project
-  root, by realpath. That is the root =/asset= uses (=asset.root()=).
+  root (=asset.root()=), by realpath.
 - *Searches.* =links.find()= takes =*heading=, =#custom-id= (the heading
   above the property), a line number, or text: a =<<target>>=, then a
   heading title, then the first occurrence. A miss answers 404.

@@ -30,6 +30,7 @@ local state = {
   buf = nil,
   backend = nil,
   fragment = "",
+  images = {},
   generation = 0,
   last_err = nil,
   timer = nil,
@@ -232,7 +233,7 @@ local function render()
       return
     end
     state.last_err = nil
-    state.fragment = asset.rewrite(page.fragment(html))
+    state.fragment, state.images = asset.rewrite(page.fragment(html), dir)
     server.push(state.fragment)
     -- After the content, so the page finds the heading in it. Not
     -- replayed: a page loaded later starts at the top.
@@ -290,10 +291,10 @@ local function handle(path)
   end
   local query = path:match("^/asset%?(.*)")
   if query then
-    -- An unnamed buffer has no directory, so no asset root.
+    -- An unnamed buffer has no directory, so no local images.
     local file = vim.api.nvim_buf_get_name(state.buf)
     if file ~= "" then
-      return asset.serve(file, query)
+      return asset.serve(file, query, state.images)
     end
   end
   return nil
@@ -642,6 +643,7 @@ function M.start()
   end
 
   state.fragment = ""
+  state.images = {}
   state.augroup = vim.api.nvim_create_augroup("org-preview", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", {
     group = state.augroup,
@@ -725,6 +727,7 @@ function M.stop()
   state.buf = nil
   state.backend = nil
   state.fragment = ""
+  state.images = {}
   state.last_err = nil
   state.reveal = nil
   state.sync_sent = nil

@@ -265,13 +265,16 @@
 
   Local image links such as =[[file:img.png]]= or =[[../img/x.png]]= are
   shown in the preview. Paths are relative to the Org file. The server
-  hands out image files (png, jpg, gif, svg, webp, avif, bmp, ico, apng)
-  below the file's git root, or below the file's directory when it is not
-  in a git repository. Anything outside that root, including symlinks
-  pointing out of it, is refused. A buffer without a file name has no
-  root and shows no local images. Images are sent with a sandboxing
+  hands out the image files (png, jpg, gif, svg, webp, avif, bmp, ico,
+  apng) the rendered file links, wherever they lie, and nothing else. A
+  buffer without a file name shows no local images. Images are sent with a
+  sandboxing
   =Content-Security-Policy=, so scripts in an SVG do not run, even when
   the image is opened on its own.
+
+  The page runs only the plugin's scripts. Raw HTML from the file
+  (=#+begin_export html=, =@@html:…@@=) is shown, but its scripts, event
+  handlers and =javascript:= links do not run.
 
   Requests are only answered when their =Host= header names the server as
   =127.0.0.1:<port>=, =localhost:<port>= or =<host>:<port>=; a page on

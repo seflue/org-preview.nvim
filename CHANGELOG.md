@@ -10,10 +10,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Local images (`[[file:img.png]]`, `[[../img.png]]`) are shown. They are
-  served from the note's git root, or its directory outside a repository;
-  only image types, nothing outside that root. Scripts in an SVG do not
-  run, even when the image is opened on its own.
+- Local images (`[[file:img.png]]`, `[[../img.png]]`) are shown, also from
+  outside the note's repository. Only the images the note links are
+  served, and only image types. Scripts in an SVG do not run, even when
+  the image is opened on its own.
 - Org look: a bundled stylesheet for TODO/DONE, priorities, tags and
   special blocks as callouts; code highlighting follows the light/dark
   setting.
@@ -63,6 +63,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The page's requests to Neovim (`POST /open`, `/jump`) need the page's
   own `Origin` and a JSON body of at most 4 KiB, so other sites cannot
   send them. Followed files stay below the note's git root.
+- The page runs only the plugin's scripts (`Content-Security-Policy`).
+  Raw HTML from an Org file is shown, but its scripts, event handlers and
+  `javascript:` links do not run.
 
 ## [0.1.0] - 2026-09-20
 

@@ -728,7 +728,7 @@ T["assets are sandboxed, so a scripted SVG cannot run in the preview origin"] = 
   end
 end
 
-T["asset paths leaving the project root are refused"] = function()
+T["asset paths the page does not link are refused"] = function()
   local base, note = asset_tree(true)
   preview(note)
   local codes = {
@@ -750,12 +750,18 @@ T["asset serves image types only"] = function()
   eq(code, 403)
 end
 
-T["without a git repo the note's directory is the asset root"] = function()
+T["linked images in a sibling folder are served until the link goes"] = function()
   local base, note = asset_tree(false)
+  vim.fn.writefile({ "[[../../outside/secret.png]]" }, note)
   preview(note)
-  local codes = { asset_code("pic.png"), asset_code("../top.png") }
+  local codes = { asset_code("../../outside/secret.png"), asset_code("pic.png") }
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "no image" })
+  vim.wait(3000, function()
+    return H.get(URL):find("<img", 1, true) == nil
+  end)
+  codes[3] = asset_code("../../outside/secret.png")
   vim.fn.delete(base, "rf")
-  eq(codes, { 200, 403 })
+  eq(codes, { 200, 403, 403 })
 end
 
 return T

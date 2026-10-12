@@ -1,7 +1,9 @@
 -- Local images for the preview. The page lives at `/`, so a relative
 -- `<img src="../x.png">` would resolve against the server, not the file.
--- rewrite() points such sources at `/asset?p=<path>`; serve() answers that
--- route with image files below the asset root and nothing else.
+-- rewrite() points such sources at `/asset?p=<path>` and names the paths it
+-- rewrote; serve() answers that route with those image files and nothing
+-- else. The file decides what is served, wherever it lies: the page runs no
+-- script from the file (page.csp), so what it links only reaches the page.
 local M = {}
 
 local mime = {
@@ -37,26 +39,33 @@ local function decode(s)
   end))
 end
 
-local function rewrite_src(pre, src)
-  local path = src:gsub("&#?%w+;", entities)
-  path = path:match("^file://(/.*)") or path
-  if path == "" or path:match("^%a[%w+.-]*:") or path:match("^//") or path:match("^#") then
-    return pre .. src
-  end
-  return pre .. "/asset?p=" .. encode(path)
+-- Absolute path a source names, relative ones taken from dir.
+local function absolute(path, dir)
+  return vim.fs.normalize(path:sub(1, 1) == "/" and path or (dir .. "/" .. path), { expand_env = false })
 end
 
 --- Point image sources that name a local file at the /asset route. Remote
---- URLs, data: URIs and fragments stay as they are.
+--- URLs, data: URIs and fragments stay as they are. The linked paths are
+--- absolute, so they only match requests for the file they were made for.
 ---@param html string
----@return string
-function M.rewrite(html)
-  return (
-    html:gsub("<img(%s[^>]*)>", function(attrs)
-      -- %s before src skips data-src and friends.
-      return "<img" .. attrs:gsub('(%ssrc=")([^"]*)', rewrite_src, 1) .. ">"
-    end)
-  )
+---@param dir string directory of the rendered file
+---@return string html, table<string, true> linked absolute paths
+function M.rewrite(html, dir)
+  local linked = {}
+  local function rewrite_src(pre, src)
+    local path = src:gsub("&#?%w+;", entities)
+    path = path:match("^file://(/.*)") or path
+    if path == "" or path:match("^%a[%w+.-]*:") or path:match("^//") or path:match("^#") then
+      return pre .. src
+    end
+    linked[absolute(path, dir)] = true
+    return pre .. "/asset?p=" .. encode(path)
+  end
+  html = html:gsub("<img(%s[^>]*)>", function(attrs)
+    -- %s before src skips data-src and friends.
+    return "<img" .. attrs:gsub('(%ssrc=")([^"]*)', rewrite_src, 1) .. ">"
+  end)
+  return html, linked
 end
 
 --- Project root of a file: its git root, else its directory.
@@ -73,34 +82,31 @@ end
 function M.inside(path, root)
   return path == root or path:sub(1, #root + 1) == root .. "/"
 end
-local inside = M.inside
 
 --- Answer `/asset?<query>` for the note at `file`: `p` is relative to the
---- note's directory (or absolute). Symlinks are resolved before the root
---- check, so a link inside the root cannot point out of it.
+--- note's directory (or absolute) and must name one of the paths `linked`
+--- from the current page. The type check runs on the resolved path, so a
+--- linked symlink to a non-image is refused.
 ---@param file string absolute path of the previewed note
 ---@param query string raw query string
+---@param linked table<string, true> paths from rewrite()
 ---@return string|nil body, string|nil ctype, integer|nil status, table<string, string>|nil headers as server.lua handlers return them
-function M.serve(file, query)
+function M.serve(file, query, linked)
   local p = query:match("^p=([^&]*)") or query:match("&p=([^&]*)")
   if not p then
     return nil
   end
-  p = decode(p)
-  local root = M.root(file)
-  local wanted =
-    vim.fs.normalize(p:sub(1, 1) == "/" and p or (vim.fs.dirname(file) .. "/" .. p), { expand_env = false })
-  -- Refuse by name first, so paths outside the root get 403 whether they
-  -- exist or not; then again after resolving symlinks.
-  if not inside(wanted, vim.fs.normalize(root, { expand_env = false })) then
+  local wanted = absolute(decode(p), vim.fs.dirname(file))
+  -- Refuse by name first, so unlinked paths get 403 whether they exist or not.
+  if not linked[wanted] then
     return "forbidden", "text/plain", 403, image_headers
   end
-  local real, real_root = vim.uv.fs_realpath(wanted), vim.uv.fs_realpath(root)
-  if not real or not real_root then
+  local real = vim.uv.fs_realpath(wanted)
+  if not real then
     return nil
   end
   local ctype = mime[(real:match("%.(%w+)$") or ""):lower()]
-  if not inside(real, real_root) or not ctype then
+  if not ctype then
     return "forbidden", "text/plain", 403, image_headers
   end
   local stat = vim.uv.fs_stat(real)

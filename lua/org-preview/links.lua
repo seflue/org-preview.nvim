@@ -147,7 +147,7 @@ end
 
 --- Absolute path of a file link's target. It must be an existing regular
 --- file below the project root of `from` (its git root, else its
---- directory), the same root /asset uses; symlinks are resolved first.
+--- directory); symlinks are resolved first.
 ---@param path string as written in the link
 ---@param from string absolute path of the linking file, "" if unnamed
 ---@return string|nil path, string|nil err
