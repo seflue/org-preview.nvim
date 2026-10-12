@@ -280,7 +280,9 @@ end
 
 local function handle(path)
   if path == "/" then
-    return page.build({ title = title(), css = M.opts.css, fragment = state.fragment, mermaid_style = mermaid_style() })
+    local html =
+      page.build({ title = title(), css = M.opts.css, fragment = state.fragment, mermaid_style = mermaid_style() })
+    return html, nil, nil, { ["Content-Security-Policy"] = page.csp }
   end
   local dir, name = path:match("^/(%a+)/(.+)$")
   if dir == "vendor" or dir == "style" then

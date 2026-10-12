@@ -364,6 +364,19 @@ stage.addEventListener('pointerdown', e => {
 });
 </script>]]
 
+-- Content-Security-Policy of the page. Raw HTML from the Org file reaches
+-- the page as is, so an onerror= or javascript: in it would run in the
+-- preview origin and could read /asset and /events. Only the plugin's
+-- scripts run: the served files and the inline client, by its hash.
+-- object-src and base-uri keep a file from loading plugins or moving the
+-- page's relative URLs.
+local inline_hex = vim.fn.sha256(client_script:match("<script>(.-)</script>"))
+M.csp = ("script-src 'self' 'sha256-%s'; object-src 'none'; base-uri 'none'"):format(
+  vim.base64.encode((inline_hex:gsub("%x%x", function(h)
+    return string.char(tonumber(h, 16))
+  end)))
+)
+
 -- Outside <main>, so morphdom keeps it. Shown only when the page has a TOC.
 local toc_toggle = [[
 <button type="button" id="org-preview-toc-toggle" aria-pressed="true">Contents</button>]]

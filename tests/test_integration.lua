@@ -32,6 +32,20 @@ T["checkhealth runs without error"] = function()
   eq(text:find("ERROR", 1, true), nil)
 end
 
+T["the page only runs its own scripts"] = function()
+  child.cmd("OrgPreview")
+  local head, body
+  vim.wait(3000, function()
+    head = H.get(URL, { "-D", "-", "-o", "/dev/null" })
+    body = H.get(URL)
+    return body:find("First heading", 1, true) ~= nil
+  end)
+  local csp = head:match("Content%-Security%-Policy: ([^\r\n]*)")
+  local inline = body:match("<script>(.-)</script>")
+  local digest = vim.system({ "sh", "-c", "openssl dgst -sha256 -binary | base64" }, { stdin = inline }):wait().stdout
+  eq(csp, ("script-src 'self' 'sha256-%s'; object-src 'none'; base-uri 'none'"):format(vim.trim(digest)))
+end
+
 T["user commands exist"] = function()
   eq(child.fn.exists(":OrgPreview"), 2)
   eq(child.fn.exists(":OrgPreviewStop"), 2)
