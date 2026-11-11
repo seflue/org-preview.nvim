@@ -135,6 +135,108 @@ T["pandoc adds no org option to markdown buffers"] = function()
   eq(backends.builtin.pandoc.prelude ~= nil, true)
 end
 
+-- Positions of the tab wrapper, its preview pane and its code pane, or nil.
+local function tabs(html)
+  local wrapper = html:find('<div class="org-preview-tabs" data-tab="preview" data-wrap="on">', 1, true)
+  local preview = html:find('<div class="org-preview-preview">', 1, true)
+  local code = html:find('<div class="org-preview-code">', 1, true)
+  return wrapper, preview, code
+end
+
+T["pandoc shows markup src blocks as a preview, the code on a second tab"] = function()
+  for lang, snippet in pairs({
+    markdown = "Some **bold**",
+    md = "Some **bold**",
+    gfm = "Some **bold**",
+    org = "Some *bold*",
+    asciidoc = "Some *bold*",
+    adoc = "Some *bold*",
+    rst = "Some **bold**",
+  }) do
+    local html = pandoc({ "#+begin_src " .. lang, snippet, "#+end_src" })
+    local wrapper, preview, code = tabs(html)
+    eq({ lang, wrapper ~= nil }, { lang, true })
+    local rendered = html:find("<p>Some <strong>bold</strong></p>", 1, true)
+    eq({ lang, wrapper < preview, preview < rendered, rendered < code }, { lang, true, true, true })
+    -- The code tab keeps the block as pandoc writes it, highlighted where
+    -- pandoc knows the language.
+    eq({ lang, html:find('<pre class="[^"]-%f[%w]' .. lang .. '">', code) ~= nil }, { lang, true })
+  end
+end
+
+T["pandoc gives a block with tabs buttons for both tabs and for wrapping"] = function()
+  local html = pandoc({ "#+begin_src markdown", "x", "#+end_src" })
+  local wrapper, preview = tabs(html)
+  local bar = html:find(
+    '<div class="org-preview-tabbar">'
+      .. '<button type="button" data-tab="preview">Preview</button>'
+      .. '<button type="button" data-tab="code">Code</button>'
+      .. '<button type="button" class="org-preview-wrap">Wrap</button></div>',
+    1,
+    true
+  )
+  eq(bar ~= nil and wrapper < bar and bar < preview, true)
+end
+
+T["pandoc leaves src blocks without a preview as they are"] = function()
+  local html = pandoc({ "#+begin_src lua", "local x = 1", "#+end_src" })
+  eq(tabs(html), nil)
+  eq(html:find('<pre class="sourceCode lua">', 1, true) ~= nil, true)
+end
+
+T["pandoc shows markdown fences in markdown buffers as a preview too"] = function()
+  local html = pandoc({ "```markdown", "Some **bold**", "```" }, nil, { filetype = "markdown" })
+  eq(tabs(html) ~= nil, true)
+  eq(html:find("<p>Some <strong>bold</strong></p>", 1, true) ~= nil, true)
+end
+
+T["pandoc puts a mermaid block on both tabs, for the diagram and the code"] = function()
+  local html = pandoc({ "#+begin_src mermaid", "graph LR; A-->B", "#+end_src" })
+  local _, preview, code = tabs(html)
+  local diagram = html:find('<pre class="sourceCode mermaid">', preview, true)
+  eq(diagram ~= nil and diagram < code, true)
+  eq(html:find('<pre class="sourceCode mermaid">', code, true) ~= nil, true)
+end
+
+T["pandoc keeps headings of a previewed snippet out of the TOC and the anchors"] = function()
+  local html = pandoc({ "* Top", "#+begin_src markdown", "# Inner", "#+end_src" })
+  eq(html:find('<h1 class="unlisted">Inner</h1>', 1, true) ~= nil, true)
+  eq(html:find("toc-inner", 1, true), nil)
+  eq(html:find('id="inner"', 1, true), nil)
+end
+
+T["pandoc shows raw HTML in a previewed snippet as code"] = function()
+  local html = pandoc({
+    "#+begin_src markdown",
+    "Press <kbd>C-c</kbd>",
+    "",
+    '<div class="open">',
+    "#+end_src",
+  })
+  eq(html:find("Press <code>&lt;kbd&gt;</code>C-c<code>&lt;/kbd&gt;</code>", 1, true) ~= nil, true)
+  local _, preview, code = tabs(html)
+  local block = html:find('<pre class="sourceCode html">', preview, true)
+  eq(block ~= nil and block < code, true)
+  eq(html:find('<div class="open">', 1, true), nil)
+  html = pandoc({ "#+begin_src org", "#+begin_export html", "<b>x</b>", "#+end_export", "#+end_src" })
+  eq(html:find("<b>x</b>", 1, true), nil)
+  -- Raw content for other output formats shows as code too, not dropped.
+  html = pandoc({ "#+begin_src org", "#+begin_export latex", "\\newpage", "#+end_export", "#+end_src" })
+  _, preview, code = tabs(html)
+  local latex = html:find('<pre class="[^"]-%f[%w]latex">', preview)
+  eq(latex ~= nil and latex < code, true)
+end
+
+T["pandoc marks links in a previewed snippet like those of the document"] = function()
+  local html = pandoc({ "#+begin_src markdown", "[other](other.md)", "#+end_src" })
+  eq(html:find('<a href="other.md" data-org-link="file:other.md">other</a>', 1, true) ~= nil, true)
+end
+
+T["pandoc keeps underscores in words of an org snippet"] = function()
+  local html = pandoc({ "#+begin_src org", "move agenda_item_spec", "#+end_src" })
+  eq(html:find("<p>move agenda_item_spec</p>", 1, true) ~= nil, true)
+end
+
 T["custom backends render org only"] = function()
   MiniTest.expect.error(function()
     backends.get({ cmd = { "cat" } }, { filetype = "markdown" })

@@ -33,6 +33,7 @@ M.builtin = {
     -- Lines run puts before the source. Only a_{b} is a subscript, so
     -- identifiers like file_name stay as written. Org options apply from
     -- where they stand, so a ^: option in the file takes over after it.
+    -- filters/org-preview.lua repeats this for org src blocks.
     prelude = { "#+OPTIONS: ^:{}" },
   },
 }

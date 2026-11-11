@@ -63,6 +63,30 @@ T["client switches the mermaid style on a mermaid event"] = function()
   eq(html:find("securityLevel: 'strict'", 1, true) > html:find("...JSON.parse(mermaidStyle)", 1, true), true)
 end
 
+T["client draws diagrams, not their copies on a code tab"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  local _, defined = html:find("const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';", 1, true)
+  eq(defined ~= nil, true)
+  eq(html:find("{ selector: DIAGRAM, render: renderDiagram }", 1, true) ~= nil, true)
+  -- Rendering, the style switch and the overlay's numbering all go by DIAGRAM.
+  eq(html:find("pre.mermaid", defined, true), nil)
+end
+
+T["client switches a block's tab and wrapping, and keeps them across updates"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  eq(html:find("e.target.closest('.org-preview-tabbar button')", 1, true) ~= nil, true)
+  -- The backend always emits the defaults; the reader's choice stays.
+  eq(html:find("if (from.classList.contains('org-preview-tabs')) Object.assign(to.dataset, {", 1, true) ~= nil, true)
+end
+
+T["client reveals headings of the document, not of a previewed snippet"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "" })
+  local reveal = html:find("es.addEventListener('reveal'", 1, true)
+  local loop =
+    html:find("main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6):not(.org-preview-preview *)')", reveal, true)
+  eq(loop ~= nil, true)
+end
+
 T["build puts the diagram overlay outside main"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "" })
   local overlay = html:find('<dialog id="org-preview-overlay"', 1, true)

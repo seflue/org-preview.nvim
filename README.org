@@ -11,7 +11,9 @@ rendered on every change, unsaved, and pushed to the open tab.
 - pandoc does the Org → HTML conversion (TODO keywords, tags, tables,
   footnotes, src blocks with highlighting, table of contents). Math is
   rendered with KaTeX, =#+begin_src mermaid= blocks as Mermaid diagrams,
-  citations with =--citeproc= from =#+bibliography:=.
+  citations with =--citeproc= from =#+bibliography:=. Src blocks in
+  Markdown, Org, AsciiDoc or reStructuredText and Mermaid blocks show
+  rendered, with the code on a second tab.
 - A bundled Org stylesheet styles TODO/DONE, priorities, tags and special
   blocks (=#+begin_note= etc.) as callouts. On top of it goes a list of
   stylesheet URLs; the default is [[https://watercss.kognise.dev/][water.css]]. Both follow the OS

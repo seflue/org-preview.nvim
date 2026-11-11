@@ -74,7 +74,7 @@ flowchart TB
 | =lua/org-preview/orgmode.lua= | Adapter to nvim-orgmode: =find_id()= looks an =id:= up in its file index.                                                                                                       |
 | =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves the image files the page links. =root()= and =inside()= are used by =links.lua=.                                  |
 | =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, and whether nvim-orgmode is there for =id:= links.                                           |
-| =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. |
+| =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. Puts markup and Mermaid src blocks on tabs (see Src blocks with tabs). |
 | =templates/pandoc.html=       | pandoc template: the table of contents, then the body. No =<html>= or =<head>=, so pandoc emits a fragment.                                                                                     |
 
 * Render pipeline
@@ -254,7 +254,7 @@ emits and a function that rewrites that node's contents in place:
 | Selector      | Renderer                                              |
 |---------------+-------------------------------------------------------|
 | =span.math=   | =katex.render=, display mode if the node has =display= |
-| =pre.mermaid= | =renderDiagram=, Mermaid 12                           |
+| =pre.mermaid= | =renderDiagram=, Mermaid 12; not on a code tab         |
 
 When a renderer runs, it stores the backend HTML of the node in
 =data-org-preview-src=. The next SSE message still contains the source,
@@ -266,11 +266,36 @@ node on every keystroke. =onBeforeElUpdated= prevents that:
   its renderer with the new source. The node shows its old output until the
   renderer replaces it.
 - Everything else goes to morphdom as usual. A =<details>= keeps its =open=
-  state, since the backend never emits =open=.
+  state, since the backend never emits =open=. A block with tabs keeps its
+  =data-tab= and =data-wrap= the same way.
 
 After each patch, =renderNew()= renders every matching node that has no
 =data-org-preview-src= yet, which covers nodes that appeared with this
 update.
+
+** Src blocks with tabs
+
+The Lua filter wraps a src block in =div.org-preview-tabs= when there is
+something to render: a markup language pandoc reads (=markdown=, =md=,
+=gfm=, =org=, =asciidoc=, =adoc=, =rst=) or =mermaid=. The wrapper holds a
+tab bar, =div.org-preview-preview= and =div.org-preview-code= with the
+block as pandoc writes it. For markup the filter renders the preview
+itself with =pandoc.read=, in the same pandoc run. A format this pandoc
+cannot read leaves the block as it is. For Mermaid the preview pane holds
+the block once more, and the client draws it there; its copy on the code
+tab stays code.
+
+A snippet is an example, not part of the document. The filter clears the
+ids of its headings and marks them =unlisted=, so they stay out of the TOC
+and out of the headings scroll sync counts. Raw HTML in it becomes code
+instead of markup that could break the page. Its links go through the same
+=Link= function as the document's.
+
+The filter emits =data-tab="preview"= and =data-wrap="on"=. A click on the
+tab bar changes them in the page, =org.css= shows the matching pane and
+wraps lines. The buttons carry no inline handlers, which the CSP would
+block; one listener on =<main>= handles them. A custom backend does not
+run the filter and gets no tabs.
 
 ** Mermaid rendering
 

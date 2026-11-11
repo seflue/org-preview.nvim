@@ -136,6 +136,48 @@ pre.mermaid:has(> svg):hover {
   outline: 1px solid var(--border, #dbdbdb);
 }
 
+/* A src block with a preview: a tab bar, then the tab data-tab names. The
+   wrap button belongs to the code tab; data-wrap switches line wrapping. */
+.org-preview-tabs {
+  margin: 1em 0;
+}
+.org-preview-tabbar {
+  display: flex;
+  gap: 0.25em;
+  border-bottom: 1px solid var(--border, #dbdbdb);
+}
+.org-preview-tabbar button {
+  margin: 0;
+  padding: 0.2em 0.8em;
+  border-radius: 4px 4px 0 0;
+  font-size: 0.85em;
+  opacity: 0.6;
+}
+.org-preview-tabs[data-tab="preview"] .org-preview-tabbar [data-tab="preview"],
+.org-preview-tabs[data-tab="code"] .org-preview-tabbar [data-tab="code"] {
+  opacity: 1;
+}
+.org-preview-tabbar .org-preview-wrap {
+  margin-left: auto;
+}
+.org-preview-tabs[data-tab="preview"] .org-preview-wrap,
+.org-preview-tabs[data-tab="code"] > .org-preview-preview,
+.org-preview-tabs[data-tab="preview"] > .org-preview-code {
+  display: none;
+}
+.org-preview-tabs[data-wrap="on"] .org-preview-wrap {
+  opacity: 1;
+}
+.org-preview-tabs[data-wrap="on"] > .org-preview-code :is(pre, pre > code.sourceCode) {
+  white-space: pre-wrap;
+}
+.org-preview-preview {
+  padding: 0 0.5em;
+}
+.org-preview-code > div.sourceCode {
+  margin-top: 0;
+}
+
 /* Fullscreen diagram overlay: toolbar on top, the diagram fills the rest. */
 #org-preview-overlay {
   position: fixed;

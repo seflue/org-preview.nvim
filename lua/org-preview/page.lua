@@ -26,6 +26,8 @@ local client_script = [[
 <script>
 const main = document.getElementById('org-preview-root');
 const SRC = 'data-org-preview-src';
+// A diagram's code tab holds a copy of its source, which stays code.
+const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';
 const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
 // Layout and look from the mermaid_style option, as JSON; a mermaid event
 // replaces it while the page is open.
@@ -84,7 +86,7 @@ const renderers = [
       throwOnError: false,
     }),
   },
-  { selector: 'pre.mermaid', render: renderDiagram },
+  { selector: DIAGRAM, render: renderDiagram },
 ];
 const rendererFor = node => renderers.find(r => node.matches(r.selector));
 const render = (el, source) => {
@@ -120,6 +122,11 @@ es.onmessage = e => {
       }
       // The backend never emits `open`; keep what the reader toggled.
       if (from.tagName === 'DETAILS') to.open = from.open;
+      // Same for the tab and the wrapping a block with tabs shows.
+      if (from.classList.contains('org-preview-tabs')) Object.assign(to.dataset, {
+        tab: from.dataset.tab,
+        wrap: from.dataset.wrap,
+      });
       return true;
     },
   });
@@ -132,7 +139,7 @@ es.addEventListener('mermaid', e => {
   if (e.data === mermaidStyle) return;
   mermaidStyle = e.data;
   initMermaid();
-  for (const el of main.querySelectorAll('pre.mermaid[' + SRC + ']')) {
+  for (const el of main.querySelectorAll(DIAGRAM + '[' + SRC + ']')) {
     const doc = new DOMParser().parseFromString(el.getAttribute(SRC), 'text/html');
     renderDiagram(el, doc.body.firstElementChild);
   }
@@ -164,13 +171,14 @@ addEventListener('popstate', e => {
 });
 // A followed link led to a place under a heading: scroll to it, or to the
 // top when there is none above. Headings match by text, with priority
-// cookies, tags and emphasis markers left out on both sides.
+// cookies, tags and emphasis markers left out on both sides. Headings of a
+// previewed snippet are not the document's.
 const headingText = s => s.replace(/[*\/_=~+]/g, '').replace(/\s+/g, ' ').trim();
 es.addEventListener('reveal', e => {
   const { heading } = JSON.parse(e.data);
   if (heading === null) return scrollTo(0, 0);
   const want = headingText(heading);
-  for (const h of main.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+  for (const h of main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6):not(.org-preview-preview *)')) {
     const copy = h.cloneNode(true);
     for (const n of copy.querySelectorAll('.priority, .tag')) n.remove();
     if (headingText(copy.textContent) === want) return h.scrollIntoView();
@@ -293,12 +301,21 @@ const openDiagram = (svg, name) => {
   stage.replaceChildren(copy);
   overlay.showModal();
 };
+// A block with tabs (from the pandoc filter) shows the tab its data-tab
+// names; the wrap button flips data-wrap. org.css does the rest.
+main.addEventListener('click', e => {
+  const button = e.target.closest('.org-preview-tabbar button');
+  if (!button) return;
+  const block = button.closest('.org-preview-tabs');
+  if (button.dataset.tab) block.dataset.tab = button.dataset.tab;
+  else block.dataset.wrap = block.dataset.wrap === 'on' ? 'off' : 'on';
+});
 main.addEventListener('click', e => {
   if (e.target.closest('a')) return;
-  const pre = e.target.closest('pre.mermaid');
+  const pre = e.target.closest(DIAGRAM);
   const svg = pre?.querySelector(':scope > svg');
   if (!svg) return;
-  const n = [...main.querySelectorAll('pre.mermaid')].indexOf(pre) + 1;
+  const n = [...main.querySelectorAll(DIAGRAM)].indexOf(pre) + 1;
   openDiagram(svg, 'diagram-' + n + '.svg');
 });
 overlay.addEventListener('close', () => {

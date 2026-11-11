@@ -22,6 +22,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `#+begin_src mermaid` blocks render as diagrams with Mermaid 12.0.0
   (bundled). A diagram with an error keeps its last good version and shows
   the message above it.
+- Src blocks in Markdown, Org, AsciiDoc or reStructuredText, and Mermaid
+  blocks, show on two tabs: rendered first, the code second, with a
+  switch for line wrapping. Headings in such a snippet stay out of the
+  table of contents; raw HTML in it shows as code.
 - Clicking a diagram opens it fullscreen: the wheel zooms, dragging pans,
   and it downloads as `.svg`. Live updates leave the open view alone.
 - `mermaid_style` option: `"classic"` (dagre layout, classic look, the

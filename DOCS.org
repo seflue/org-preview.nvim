@@ -138,7 +138,12 @@
   a diagram opens a copy of it fullscreen: the mouse wheel zooms, dragging
   pans, =Fit= resets the view, =Download SVG= saves it, =Esc= closes. The
   copy is taken on open; live updates change the page behind it, and
-  reopening shows the current diagram. Checkboxes
+  reopening shows the current diagram. A src block in =markdown= (also
+  =md=, =gfm=), =org=, =asciidoc= (=adoc=) or =rst=, and a =mermaid=
+  block, shows on two tabs: =Preview= renders it, =Code= shows the source,
+  where =Wrap= switches line wrapping. Headings in such a snippet stay out
+  of the table of contents, and raw HTML in it shows as code. The chosen
+  tab and wrapping survive live updates, not a reload. Checkboxes
   are read-only, since ticking one would not change the file. Scripts,
   stylesheets and fonts are served by the plugin, no CDN.
 

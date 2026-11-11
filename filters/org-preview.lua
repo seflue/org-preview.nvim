@@ -49,6 +49,85 @@ function Link(link)
   return link
 end
 
+-- A src block in a markup language pandoc reads, or a mermaid diagram,
+-- shows on two tabs: rendered first, then as code. The page switches them
+-- through data-tab. A format this pandoc cannot read leaves the block as it
+-- is.
+local readers = {
+  markdown = "gfm",
+  md = "gfm",
+  gfm = "gfm",
+  org = "org+smart",
+  asciidoc = "asciidoc",
+  adoc = "asciidoc",
+  rst = "rst",
+}
+
+-- What the builtin backend's prelude does for the document: only a_{b} is
+-- a subscript. A filter cannot require backends.lua, so a change to its
+-- prelude or reader belongs here too.
+local prelude = { ["org+smart"] = "#+OPTIONS: ^:{}\n" }
+
+-- A snippet is an example inside the document, not part of it: its
+-- headings stay out of the TOC and the anchors scroll sync counts, and raw
+-- content shows as code: HTML would enter the page, other formats would
+-- vanish. Its links work like the document's.
+--
+-- The wrappers look the globals up at call time: Span is defined further
+-- down.
+local snippet_filter = {
+  Header = function(h)
+    h = Header(h) or h
+    h.identifier = ""
+    h.classes:insert("unlisted")
+    return h
+  end,
+  Link = function(link)
+    return Link(link)
+  end,
+  Span = function(span)
+    return Span(span)
+  end,
+  RawInline = function(raw)
+    return pandoc.Code(raw.text)
+  end,
+  RawBlock = function(raw)
+    return pandoc.CodeBlock(raw.text, { class = raw.format })
+  end,
+}
+
+local tabbar = pandoc.RawBlock(
+  "html",
+  '<div class="org-preview-tabbar">'
+    .. '<button type="button" data-tab="preview">Preview</button>'
+    .. '<button type="button" data-tab="code">Code</button>'
+    .. '<button type="button" class="org-preview-wrap">Wrap</button></div>'
+)
+
+local function tabs(preview, code)
+  return pandoc.Div({
+    tabbar,
+    pandoc.Div(preview, { class = "org-preview-preview" }),
+    pandoc.Div({ code }, { class = "org-preview-code" }),
+  }, pandoc.Attr("", { "org-preview-tabs" }, { { "data-tab", "preview" }, { "data-wrap", "on" } }))
+end
+
+function CodeBlock(block)
+  -- The page draws the diagram from the block on the preview tab.
+  if block.classes[1] == "mermaid" then
+    return tabs({ block }, block)
+  end
+  local reader = readers[block.classes[1]]
+  if not reader then
+    return nil
+  end
+  local ok, doc = pcall(pandoc.read, (prelude[reader] or "") .. block.text, reader)
+  if not ok then
+    return nil
+  end
+  return tabs(doc:walk(snippet_filter).blocks, block)
+end
+
 -- The org reader turns [[*Heading]] into an unlinked span around
 -- emphasised text; it becomes a plain link.
 function Span(span)
