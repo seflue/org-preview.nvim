@@ -1,274 +1,995 @@
-/* Org semantics on top of the base theme. pandoc already emits the classes;
-   this file only gives them a look. Colours fall back to fixed values when
-   the base theme defines no water.css variables. */
-
+/* Prototype v2: structure. A font file and a palette file set the tokens. */
 :root {
-  --org-todo: #d73a49;
-  --org-done: #22863a;
-  --org-note: #0969da;
-  --org-tip: #1a7f37;
-  --org-important: #8250df;
-  --org-warning: #9a6700;
-  --org-caution: #cf222e;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --org-todo: #f47067;
-    --org-done: #57ab5a;
-    --org-note: #539bf5;
-    --org-tip: #57ab5a;
-    --org-important: #b083f0;
-    --org-warning: #c69026;
-    --org-caution: #e5534b;
-  }
+  color-scheme: light dark;
+  --measure: 40rem;
+  --leading: 1.6;
+  --radius: 8px;
+  --toc-width: 16rem;
+  --tint: 12%;
 }
 
-/* TODO keywords. Custom #+TODO: keywords get .todo or .done as well. */
-.todo,
-.done {
-  font-size: 0.75em;
-  font-weight: bold;
-  letter-spacing: 0.03em;
-  vertical-align: middle;
+/* Page */
+:where(html) { font-size: var(--base-size, 106.25%); -webkit-text-size-adjust: 100%; }
+:where(body) {
+  margin: 0;
+  padding: 3rem 2rem 6rem;
+  font-family: var(--font-text);
+  font-feature-settings: var(--text-features, normal);
+  line-height: var(--leading);
+  color: var(--fg);
+  background: var(--bg);
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
 }
-.todo {
-  color: var(--org-todo);
+:where(main) { max-width: var(--measure); margin: 0 auto; }
+:where(p, ul, ol, dl, blockquote, table, figure) { margin: 0 0 1rem; }
+:where(a) { color: var(--link); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--link) 35%, transparent); }
+:where(a:hover) { border-bottom-color: var(--link); }
+:where(strong, b) { font-weight: 650; color: var(--fg-strong, var(--fg)); }
+:where(hr) { border: 0; border-top: 1px solid var(--rule); margin: 2.5rem 0; }
+:where(img, svg) { max-width: 100%; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+/* Headings */
+:where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-head, var(--font-text));
+  font-weight: var(--head-weight, 650);
+  line-height: 1.25;
+  letter-spacing: var(--head-tracking, -0.01em);
+  color: var(--fg-strong, var(--fg));
+  margin: 2.2em 0 0.6em;
+  text-wrap: balance;
 }
-.done {
-  color: var(--org-done);
+:where(h1) { font-size: 1.75rem; }
+:where(h2) { font-size: 1.4rem; }
+:where(h3) { font-size: 1.15rem; }
+:where(h4, h5, h6) { font-size: 1rem; }
+:where(main > :first-child) { margin-top: 0; }
+
+/* Lists */
+:where(ul, ol) { padding-left: 1.4em; }
+:where(li) { margin: 0.25em 0; }
+:where(li > ul, li > ol) { margin: 0.25em 0 0; }
+:where(li::marker) { color: var(--muted); }
+:where(dt) { font-weight: 650; color: var(--fg-strong, var(--fg)); }
+:where(dd) { margin: 0.1em 0 0.7em 1.4em; }
+ul.task-list { list-style: none; padding-left: 0.1em; }
+ul.task-list input[type="checkbox"] { margin: 0 0.55em 0 0; vertical-align: -0.12em; accent-color: var(--accent); }
+ul.task-list input[type="checkbox"]:disabled { opacity: 1; cursor: default; }
+
+:where(blockquote) {
+  margin-left: 0;
+  padding: 0.1em 0 0.1em 1.1em;
+  border-left: 3px solid var(--rule-strong);
+  color: var(--fg-soft);
 }
 
-/* Priority cookie [#A], wrapped by filters/org-preview.lua. */
+/* Code */
+:where(code, kbd, samp, pre) {
+  font-family: var(--font-code);
+  font-feature-settings: normal;
+  font-variant-ligatures: none;
+  font-size: var(--code-size, 0.875em);
+}
+:where(:not(pre) > code) {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  color: var(--fg-strong, var(--fg));
+  background: var(--code-bg);
+  overflow-wrap: anywhere;
+}
+:where(pre) {
+  margin: 0 0 1.2rem;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  line-height: 1.55;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+:where(pre code) { font-size: inherit; padding: 0; background: none; color: inherit; }
+div.sourceCode { margin: 0 0 1.2rem; background: none; }
+div.sourceCode > pre { margin: 0; }
+
+/* Tables */
+:where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.94em; }
+:where(th, td) { padding: 0.5em 1em 0.5em 0; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+:where(thead th) { font-weight: 650; color: var(--fg-strong, var(--fg)); border-bottom: 1px solid var(--rule-strong); }
+
+.katex-display { margin: 1.2rem 0; overflow-x: auto; overflow-y: hidden; }
+:where(section.footnotes) { font-size: 0.88em; color: var(--fg-soft); }
+:where(section.footnotes hr) { margin: 3rem 0 1rem; width: 6rem; }
+
+/* Heading line: keyword, priority, title, tags. Fixed sizes, so they look
+   the same on every heading level. */
+:is(h1, h2, h3, h4, h5, h6):has(> :is(.tag, .todo, .done, .priority)) {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  column-gap: 0.45rem;
+}
+:is(h1, h2, h3, h4, h5, h6) > :is(.tag, .todo, .done, .priority) { flex-shrink: 0; }
+:is(h1, h2, h3, h4, h5, h6) > :not(.tag) + .tag,
+:is(h1, h2, h3, h4, h5, h6) > .tag:first-child { margin-left: auto; }
+
+.todo, .done {
+  display: inline-block;
+  padding: 0.18rem 0.42rem 0.14rem;
+  border-radius: 4px;
+  font: 700 0.68rem/1.2 var(--font-ui, var(--font-text));
+  letter-spacing: 0.04em;
+  color: var(--on-keyword, #fff);
+  background: var(--todo);
+  position: relative;
+  top: -0.2em;
+}
+.done { background: var(--done); }
+.todo.NEXT, .todo.STARTED, .todo.IMPLEMENT, .todo.WAITING, .todo.REVIEW, .todo.TEST { background: var(--active); }
+:where(h1, h2, h3, h4, h5, h6):has(> .done) { color: var(--fg-soft); }
+
 .priority {
   display: inline-block;
-  min-width: 1.4em;
-  padding: 0 0.3em;
-  border: 1px solid currentColor;
+  min-width: 1.35rem;
+  padding: 0.14rem 0.3rem 0.1rem;
   border-radius: 4px;
-  font-size: 0.7em;
+  font: 700 0.68rem/1.2 var(--font-ui, var(--font-text));
   text-align: center;
-  vertical-align: middle;
-  color: var(--text-muted, #70777f);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) var(--tint), transparent);
+  position: relative;
+  top: -0.2em;
 }
-.priority[data-priority="A"] {
-  color: var(--org-todo);
-}
+.priority[data-priority="A"] { color: var(--todo); background: color-mix(in srgb, var(--todo) var(--tint), transparent); }
+.priority[data-priority="B"] { color: var(--active); background: color-mix(in srgb, var(--active) var(--tint), transparent); }
 
-/* Tags, as pills at the right end of the heading, in source order. */
-:is(h1, h2, h3, h4, h5, h6):has(> .tag) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 0.3em;
-}
-:is(h1, h2, h3, h4, h5, h6) > :not(.tag) + .tag,
-:is(h1, h2, h3, h4, h5, h6) > .tag:first-child {
-  margin-left: auto;
-}
 .tag {
-  padding: 0.1em 0.6em;
-  border-radius: 1em;
-  font-size: 0.6em;
-  font-weight: normal;
-  vertical-align: middle;
-  color: var(--text-muted, #70777f);
-  background: var(--background-alt, #f0f0f0);
+  display: inline-block;
+  padding: 0.12rem 0.55rem 0.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font: 500 0.72rem/1.3 var(--font-ui, var(--font-text));
+  letter-spacing: 0.01em;
+  color: var(--fg-soft);
+  background: var(--bg);
+  position: relative;
+  top: -0.15em;
 }
-.tag .smallcaps {
-  font-variant: normal;
-}
+.tag + .tag { margin-left: -0.15rem; }
+.tag .smallcaps { font-variant: normal; }
 
-/* Special blocks (#+begin_note etc.) as callouts. */
+/* Callouts: tinted, rounded, an icon per kind; the text keeps the text
+   colour, only the title and the tint carry the kind. */
 :is(div.note, div.tip, div.important, div.warning, div.caution) {
-  --org-callout: var(--org-note);
-  margin: 1em 0;
-  padding: 0.5em 1em;
-  border-left: 0.25em solid var(--org-callout);
-  border-radius: 0 6px 6px 0;
-  background: var(--background-alt, #f6f8fa);
+  --callout: var(--note);
+  --icon: var(--icon-note);
+  margin: 1.4rem 0;
+  padding: 0.75rem 1.1rem 0.2rem;
+  border: 1px solid color-mix(in srgb, var(--callout) 25%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--callout) 7%, var(--bg));
 }
-div.tip {
-  --org-callout: var(--org-tip);
-}
-div.important {
-  --org-callout: var(--org-important);
-}
-div.warning {
-  --org-callout: var(--org-warning);
-}
-div.caution {
-  --org-callout: var(--org-caution);
-}
-:is(div.note, div.tip, div.important, div.warning, div.caution) > .title {
-  font-weight: bold;
-  color: var(--org-callout);
-}
+div.tip { --callout: var(--tip); --icon: var(--icon-tip); }
+div.important { --callout: var(--important); --icon: var(--icon-important); }
+div.warning { --callout: var(--warning); --icon: var(--icon-warning); }
+div.caution { --callout: var(--caution); --icon: var(--icon-caution); }
 :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p {
-  margin: 0 0 0.3em;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.35rem;
+  font-weight: 650;
+  font-size: 0.92em;
+  color: var(--callout);
+}
+:is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p::before {
+  content: "";
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+:is(div.note, div.tip, div.important, div.warning, div.caution) > :last-child { margin-bottom: 0.75rem; }
+:is(div.note, div.tip, div.important, div.warning, div.caution) :not(pre) > code {
+  background: color-mix(in srgb, var(--callout) 10%, var(--bg));
+}
+:root {
+  --icon-note: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zM7.2 4.2h1.6v1.6H7.2zm0 3h1.6v4.6H7.2z'/%3E%3C/svg%3E");
+  --icon-tip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1a5 5 0 0 0-3 9v1.8h6V10a5 5 0 0 0-3-9zM5.6 13h4.8v1.6H5.6z'/%3E%3C/svg%3E");
+  --icon-important: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M2 1.5h12a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H6.5L3 15v-3H2a1 1 0 0 1-1-1V2.5a1 1 0 0 1 1-1zM7.2 3.5h1.6v4.4H7.2zm0 5.4h1.6v1.6H7.2z'/%3E%3C/svg%3E");
+  --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 1 15.5 14.5H.5zM7.2 5.6h1.6v4.6H7.2zm0 5.6h1.6v1.6H7.2z'/%3E%3C/svg%3E");
+  --icon-caution: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M5 1h6l4 4v6l-4 4H5l-4-4V5zM7.2 3.8h1.6v5H7.2zm0 6.2h1.6v1.6H7.2z'/%3E%3C/svg%3E");
 }
 
-/* Checkboxes are read-only in the preview; keep them readable. */
-ul.task-list {
-  list-style: none;
-  padding-left: 1.2em;
-}
-ul.task-list input[type="checkbox"]:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
-/* Mermaid diagram that failed to render; the previous output stays below. */
-.org-preview-diagram-error {
-  color: var(--org-caution);
-  border-left: 3px solid var(--org-caution);
-  padding-left: 0.6em;
-  margin-bottom: 0.6em;
-  white-space: pre-wrap;
-}
-
-/* A rendered diagram sits centred and opens in the fullscreen overlay on click. */
-pre.mermaid > svg {
-  display: block;
-  margin-inline: auto;
-  cursor: zoom-in;
-}
-pre.mermaid:has(> svg):hover {
-  outline: 1px solid var(--border, #dbdbdb);
-}
-
-/* A src block with a preview: a tab bar, then the tab data-tab names. The
-   wrap button belongs to the code tab; data-wrap switches line wrapping. */
-.org-preview-tabs {
-  margin: 1em 0;
-}
+/* Src blocks on tabs: one framed block, tabs in its header. */
+.org-preview-tabs { margin: 1.4rem 0; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
 .org-preview-tabbar {
   display: flex;
-  gap: 0.25em;
-  border-bottom: 1px solid var(--border, #dbdbdb);
+  align-items: stretch;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
 }
 .org-preview-tabbar button {
-  margin: 0;
-  padding: 0.2em 0.8em;
-  border-radius: 4px 4px 0 0;
-  font-size: 0.85em;
-  opacity: 0.6;
+  margin: 0 0 -1px;
+  padding: 0.5rem 0.75rem 0.42rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font: 550 0.8rem/1.2 var(--font-ui, var(--font-text));
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
 }
+.org-preview-tabbar button:hover { color: var(--fg); }
 .org-preview-tabs[data-tab="preview"] .org-preview-tabbar [data-tab="preview"],
-.org-preview-tabs[data-tab="code"] .org-preview-tabbar [data-tab="code"] {
-  opacity: 1;
-}
-.org-preview-tabbar .org-preview-wrap {
-  margin-left: auto;
-}
+.org-preview-tabs[data-tab="code"] .org-preview-tabbar [data-tab="code"] { color: var(--fg-strong, var(--fg)); border-bottom-color: var(--accent); }
+.org-preview-tabbar .org-preview-wrap { margin-left: auto; }
+.org-preview-tabs[data-wrap="on"] .org-preview-wrap { color: var(--accent); }
 .org-preview-tabs[data-tab="preview"] .org-preview-wrap,
 .org-preview-tabs[data-tab="code"] > .org-preview-preview,
-.org-preview-tabs[data-tab="preview"] > .org-preview-code {
-  display: none;
-}
-.org-preview-tabs[data-wrap="on"] .org-preview-wrap {
-  opacity: 1;
-}
-.org-preview-tabs[data-wrap="on"] > .org-preview-code :is(pre, pre > code.sourceCode) {
-  white-space: pre-wrap;
-}
-.org-preview-preview {
-  padding: 0 0.5em;
-}
-.org-preview-code > div.sourceCode {
-  margin-top: 0;
-}
+.org-preview-tabs[data-tab="preview"] > .org-preview-code { display: none; }
+.org-preview-tabs[data-wrap="on"] > .org-preview-code :is(pre, pre > code.sourceCode) { white-space: pre-wrap; }
+.org-preview-preview { padding: 1rem 1.2rem 0.2rem; }
+.org-preview-preview > :first-child { margin-top: 0; }
+.org-preview-code :is(div.sourceCode, pre) { margin: 0; border: 0; border-radius: 0; }
 
-/* Fullscreen diagram overlay: toolbar on top, the diagram fills the rest. */
-#org-preview-overlay {
-  position: fixed;
-  inset: 1.5rem;
-  width: auto;
-  height: auto;
-  max-width: none;
-  max-height: none;
+/* Diagrams */
+pre.mermaid { background: none; border: 0; padding: 0; }
+pre.mermaid > svg { display: block; margin-inline: auto; cursor: zoom-in; }
+pre.mermaid:has(> svg):hover { outline: 1px solid var(--rule); outline-offset: 0.5rem; border-radius: 2px; }
+.org-preview-diagram-error { color: var(--caution); border-left: 3px solid var(--caution); padding-left: 0.6em; margin-bottom: 0.6em; white-space: pre-wrap; }
+#org-preview-overlay { position: fixed; inset: 1.5rem; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); color: var(--fg); background: var(--bg); }
+#org-preview-overlay[open] { display: flex; flex-direction: column; }
+#org-preview-overlay::backdrop { background: rgb(0 0 0 / 0.55); }
+.org-preview-overlay-bar { display: flex; justify-content: flex-end; gap: 0.5em; padding: 0.5em; border-bottom: 1px solid var(--rule); }
+.org-preview-overlay-bar button,
+#org-preview-toc-toggle {
   margin: 0;
-  padding: 0;
-  border: 1px solid var(--border, #dbdbdb);
-  border-radius: 8px;
-  color-scheme: light dark;
-  color: var(--text-main, CanvasText);
-  background: var(--background-body, Canvas);
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font: 550 0.8rem/1.2 var(--font-ui, var(--font-text));
+  color: var(--fg);
+  background: var(--surface);
+  cursor: pointer;
 }
-#org-preview-overlay[open] {
-  display: flex;
-  flex-direction: column;
-}
-#org-preview-overlay::backdrop {
-  background: rgb(0 0 0 / 0.6);
-}
-.org-preview-overlay-bar {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5em;
-  padding: 0.5em;
-  border-bottom: 1px solid var(--border, #dbdbdb);
-}
-.org-preview-overlay-bar button {
-  margin: 0;
-}
-.org-preview-overlay-stage {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: none;
-}
-.org-preview-overlay-stage:active {
-  cursor: grabbing;
-}
-.org-preview-overlay-stage > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
+.org-preview-overlay-stage { flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; }
+.org-preview-overlay-stage:active { cursor: grabbing; }
+.org-preview-overlay-stage > svg { display: block; width: 100%; height: 100%; }
 
-/* Table of contents: above the text, or in a fixed sidebar while the toggle
-   is on. The toggle shows only on pages that have a TOC. */
+/* TOC: the page outline, on the right like "On this page" in docs themes. */
+:where(#TOC) { font: 0.85rem/1.45 var(--font-ui, var(--font-text)); margin: 0 auto 2.5rem; max-width: var(--measure); }
+:where(#TOC ul) { list-style: none; padding-left: 0; margin: 0; }
+:where(#TOC ul ul) { padding-left: 0.85rem; border-left: 1px solid var(--rule); margin-left: 0.15rem; }
+:where(#TOC li) { margin: 0.32em 0; }
+:where(#TOC a) { color: var(--fg-soft); border: 0; }
+:where(#TOC a:hover) { color: var(--link); }
+#TOC .tag { display: none; }
+#TOC :is(.todo, .done, .priority) { font-size: 0.6rem; padding: 0.1rem 0.3rem 0.06rem; top: -0.05em; margin-right: 0.15rem; }
+
 #org-preview-toc-toggle {
   display: none;
   position: fixed;
-  top: 0.5rem;
-  left: 0.5rem;
-  z-index: 1;
-  margin: 0;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-size: 0;
+  color: var(--muted);
 }
-body:has(#TOC) #org-preview-toc-toggle {
+#org-preview-toc-toggle::before {
+  content: "";
   display: block;
+  width: 1rem;
+  height: 1rem;
+  margin: auto;
+  background: currentColor;
+  -webkit-mask: var(--toc-icon) center / contain no-repeat;
+  mask: var(--toc-icon) center / contain no-repeat;
 }
-body.org-preview-toc-sidebar:has(#TOC) {
-  padding-left: calc(18rem + 1.5rem);
+#org-preview-toc-toggle:hover { color: var(--fg); }
+#org-preview-toc-toggle[aria-pressed="true"] { color: var(--accent); }
+:root { --toc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 2.5h14v1.5H1zM4 7.25h11v1.5H4zM4 12h11v1.5H4zM1 7.25h1.5v1.5H1zM1 12h1.5v1.5H1z'/%3E%3C/svg%3E"); }
+body:has(#TOC) #org-preview-toc-toggle { display: block; }
+
+@media (min-width: 60rem) {
+  body.org-preview-toc-sidebar:has(#TOC) { padding-right: calc(var(--toc-width) + 2rem); }
+  body.org-preview-toc-sidebar #TOC {
+    position: fixed;
+    top: 0; bottom: 0; right: 0;
+    width: var(--toc-width);
+    max-width: none;
+    margin: 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+    padding: 3.5rem 1.25rem 2rem;
+    border-left: 1px solid var(--rule);
+    background: var(--bg);
+  }
 }
-body.org-preview-toc-sidebar #TOC {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 18rem;
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: 3rem 1rem 1rem;
-  border-right: 1px solid var(--border, #dbdbdb);
-  background: var(--background-body, Canvas);
-  font-size: 0.9em;
+@media (max-width: 59.99rem) {
+  body:has(#TOC) #org-preview-toc-toggle { display: none; }
+  :where(body) { padding-top: 2rem; }
 }
-body.org-preview-toc-sidebar #TOC ul {
-  padding-left: 1.2em;
+@media (max-width: 40rem) {
+  :is(h1, h2, h3, h4, h5, h6):has(> :is(.tag, .todo, .done, .priority)) { flex-wrap: wrap; }
+  :where(body) { padding: 2rem 1rem 4rem; }
 }
 
-/* Neovim's cursor in the page: a bar in the left margin, centred on the
-   spot the client puts it at. */
-#org-preview-cursor {
-  position: absolute;
-  width: 4px;
-  height: 1.4em;
-  transform: translateY(-50%);
-  border-radius: 2px;
-  background: var(--org-note);
-  opacity: 0.5;
-  pointer-events: none;
+#org-preview-cursor { position: absolute; width: 3px; height: 1.4em; transform: translateY(-50%); border-radius: 2px; background: var(--accent); opacity: 0.55; pointer-events: none; }
+
+/* Syntax colours from the palette; same specificity as highlight.css. */
+code span:is(.kw, .cf) { color: var(--syn-keyword); font-weight: normal; }
+code span:is(.st, .ss, .ch, .vs) { color: var(--syn-string); }
+code span:is(.co, .cv, .do, .an) { color: var(--syn-comment); font-style: italic; }
+code span:is(.fu) { color: var(--syn-function); }
+code span:is(.dv, .bn, .fl, .cn, .sc) { color: var(--syn-constant); }
+code span:is(.dt, .bu, .ex) { color: var(--syn-type); }
+code span:is(.va, .at) { color: var(--syn-variable); }
+code span:is(.op, .ot) { color: var(--fg); }
+@font-face { font-family: "IBM Plex Mono"; src: url("/vendor/fonts/ibm-plex-mono-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/vendor/fonts/ibm-plex-mono-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/vendor/fonts/ibm-plex-sans-wght-italic.woff2") format("woff2"); font-weight: 100 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/vendor/fonts/ibm-plex-sans-wght-normal.woff2") format("woff2"); font-weight: 100 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/vendor/fonts/InterVariable-Italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/vendor/fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("/vendor/fonts/newsreader-opsz-italic.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("/vendor/fonts/newsreader-opsz-normal.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Source Code Pro"; src: url("/vendor/fonts/source-code-pro-wght-normal.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url("/vendor/fonts/source-serif-4-opsz-italic.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url("/vendor/fonts/source-serif-4-opsz-normal.woff2") format("woff2"); font-weight: 200 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/vendor/fonts/ibm-plex-mono-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("/vendor/fonts/ibm-plex-mono-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/vendor/fonts/literata-latin-wght-normal.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Literata"; src: url("/vendor/fonts/literata-latin-wght-italic.woff2") format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/vendor/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/vendor/fonts/atkinson-hyperlegible-next-latin-wght-italic.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; src: url("/vendor/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+/* Playground defaults; the picker overrides them on <html>. */
+:root {
+  --font-text: "Source Serif 4", Georgia, serif;
+  --font-pill: "Inter", system-ui, sans-serif;
+  --font-ui: var(--font-pill);
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+  --base-size: 112.5%; --head-weight: 600; --code-size: 0.85em;
 }
+/* Pills keep their own (sans) family, whatever the text font. */
+.todo, .done, .priority, .tag { font-family: var(--font-pill); }
+#play { position: fixed; left: 0.75rem; bottom: 0.75rem; z-index: 50; font: 13px/1.35 system-ui, sans-serif;
+  color: var(--fg); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+#play summary { padding: 0.4rem 0.7rem; cursor: pointer; font-weight: 600; }
+#play .rows { display: grid; grid-template-columns: auto 13rem; gap: 0.35rem 0.6rem; align-items: center; padding: 0.2rem 0.7rem 0.7rem; }
+#play select, #play input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px; }
+#play output { font-variant-numeric: tabular-nums; }
+#play .advanced { border-top: 1px solid var(--rule); }
+#play .advanced summary { font-weight: 500; color: var(--muted); }
+#play label.changed::after { content: " \2022"; color: var(--accent); }
+#play button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.15rem 0.5rem; cursor: pointer; }
+
+/* Scheme: data-scheme on <html> forces light or dark; without it the
+   system decides. */
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; }
+
+/* Flexoki (Steph Ango, MIT, stephango.com/flexoki): base scale for the
+   UI, 600 accents in light, 400 accents in dark. */
+:root[data-palette="flexoki"] {
+  --bg: #fffcf0; --surface: #f2f0e5; --sidebar-bg: #f2f0e5;
+  --fg: #100f0f; --fg-soft: #6f6e69; --muted: #6f6e69;
+  --rule: #e6e4d9; --rule-strong: #cecdc3;
+  --accent: #205ea6; --link: #205ea6;
+  --code-bg: #f2f0e5; --code-fg: #a02f6f; --tag-bg: #e6e4d9;
+  --todo: #af3029; --active: #bc5215; --done: #66800b;
+  --note: #205ea6; --tip: #66800b; --important: #5e409d; --warning: #ad8301; --caution: #af3029;
+  --syn-keyword: #66800b; --syn-string: #24837b; --syn-comment: #878580; --syn-function: #bc5215;
+  --syn-constant: #5e409d; --syn-type: #ad8301; --syn-variable: #205ea6;
+}
+:root[data-palette="flexoki"][data-scheme="dark"] {
+    --bg: #100f0f; --surface: #1c1b1a; --sidebar-bg: #1c1b1a;
+    --fg: #cecdc3; --fg-soft: #878580; --muted: #878580;
+    --rule: #282726; --rule-strong: #403e3c;
+    --accent: #4385be; --link: #4385be;
+    --code-bg: #1c1b1a; --code-fg: #ce5d97; --tag-bg: #282726;
+    --todo: #d14d41; --active: #da702c; --done: #879a39;
+    --note: #4385be; --tip: #879a39; --important: #8b7ec8; --warning: #d0a215; --caution: #d14d41;
+    --syn-keyword: #879a39; --syn-string: #3aa99f; --syn-comment: #575653; --syn-function: #da702c;
+    --syn-constant: #8b7ec8; --syn-type: #d0a215; --syn-variable: #4385be;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="flexoki"]:not([data-scheme="light"]) {
+    --bg: #100f0f; --surface: #1c1b1a; --sidebar-bg: #1c1b1a;
+    --fg: #cecdc3; --fg-soft: #878580; --muted: #878580;
+    --rule: #282726; --rule-strong: #403e3c;
+    --accent: #4385be; --link: #4385be;
+    --code-bg: #1c1b1a; --code-fg: #ce5d97; --tag-bg: #282726;
+    --todo: #d14d41; --active: #da702c; --done: #879a39;
+    --note: #4385be; --tip: #879a39; --important: #8b7ec8; --warning: #d0a215; --caution: #d14d41;
+    --syn-keyword: #879a39; --syn-string: #3aa99f; --syn-comment: #575653; --syn-function: #da702c;
+    --syn-constant: #8b7ec8; --syn-type: #d0a215; --syn-variable: #4385be;
+  }
+}
+
+/* Modus Operandi / Vivendi Tinted (Protesilaos Stavrou), values from
+   modus-themes.el; prose mappings as the themes use them for Org. */
+:root[data-palette="modus"] {
+  --bg: #ffffff; --surface: #f2f2f2; --sidebar-bg: #f2f2f2;
+  --fg: #000000; --fg-soft: #595959; --muted: #595959;
+  --rule: #e0e0e0; --rule-strong: #9f9f9f;
+  --accent: #3548cf; --link: #3548cf;
+  --code-bg: #f2f2f2; --code-fg: #005f5f; --tag-bg: #f2f2f2;
+  --todo: #a60000; --active: #884900; --done: #006800;
+  --note: #0031a9; --tip: #006800; --important: #531ab6; --warning: #884900; --caution: #a60000;
+  --syn-keyword: #531ab6; --syn-string: #3548cf; --syn-comment: #595959; --syn-function: #721045;
+  --syn-constant: #0000b0; --syn-type: #005f5f; --syn-variable: #005e8b;
+}
+:root[data-palette="modus"][data-scheme="dark"] {
+    --bg: #0d0e1c; --surface: #1d2235; --sidebar-bg: #1d2235;
+    --fg: #ffffff; --fg-soft: #989898; --muted: #989898;
+    --rule: #2b3045; --rule-strong: #61647a;
+    --accent: #79a8ff; --link: #79a8ff;
+    --code-bg: #1d2235; --code-fg: #6ae4b9; --tag-bg: #1d2235;
+    --todo: #ff5f59; --active: #fec43f; --done: #44bc44;
+    --note: #2fafff; --tip: #44bc44; --important: #b6a0ff; --warning: #fec43f; --caution: #ff5f59;
+    --syn-keyword: #b6a0ff; --syn-string: #79a8ff; --syn-comment: #989898; --syn-function: #feacd0;
+    --syn-constant: #00d3d0; --syn-type: #6ae4b9; --syn-variable: #00d3d0;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="modus"]:not([data-scheme="light"]) {
+    --bg: #0d0e1c; --surface: #1d2235; --sidebar-bg: #1d2235;
+    --fg: #ffffff; --fg-soft: #989898; --muted: #989898;
+    --rule: #2b3045; --rule-strong: #61647a;
+    --accent: #79a8ff; --link: #79a8ff;
+    --code-bg: #1d2235; --code-fg: #6ae4b9; --tag-bg: #1d2235;
+    --todo: #ff5f59; --active: #fec43f; --done: #44bc44;
+    --note: #2fafff; --tip: #44bc44; --important: #b6a0ff; --warning: #fec43f; --caution: #ff5f59;
+    --syn-keyword: #b6a0ff; --syn-string: #79a8ff; --syn-comment: #989898; --syn-function: #feacd0;
+    --syn-constant: #00d3d0; --syn-type: #6ae4b9; --syn-variable: #00d3d0;
+  }
+}
+
+/* Selenized light / dark (Jan Warchoł), sRGB values from the-values.md.
+   Syntax mapping as in Solarized. */
+:root[data-palette="selenized"] {
+  --bg: #fbf3db; --surface: #ece3cc; --sidebar-bg: #ece3cc;
+  --fg: #53676d; --fg-strong: #3a4d53; --fg-soft: #53676d; --muted: #909995;
+  --rule: #ece3cc; --rule-strong: #d5cdb6;
+  --accent: #0072d4; --link: #0072d4;
+  --code-bg: #ece3cc; --code-fg: #3a4d53; --tag-bg: #ece3cc;
+  --todo: #d2212d; --active: #c25d1e; --done: #489100;
+  --note: #0072d4; --tip: #489100; --important: #8762c6; --warning: #ad8900; --caution: #d2212d;
+  --syn-keyword: #489100; --syn-string: #009c8f; --syn-comment: #909995; --syn-function: #0072d4;
+  --syn-constant: #8762c6; --syn-type: #ad8900; --syn-variable: #0072d4;
+}
+:root[data-palette="selenized"][data-scheme="dark"] {
+    --bg: #103c48; --surface: #184956; --sidebar-bg: #184956;
+    --fg: #adbcbc; --fg-strong: #cad8d9; --fg-soft: #adbcbc; --muted: #72898f;
+    --rule: #184956; --rule-strong: #2d5b69;
+    --accent: #4695f7; --link: #4695f7;
+    --code-bg: #184956; --code-fg: #cad8d9; --tag-bg: #184956;
+    --todo: #fa5750; --active: #ed8649; --done: #75b938;
+    --note: #4695f7; --tip: #75b938; --important: #af88eb; --warning: #dbb32d; --caution: #fa5750;
+    --syn-keyword: #75b938; --syn-string: #41c7b9; --syn-comment: #72898f; --syn-function: #4695f7;
+    --syn-constant: #af88eb; --syn-type: #dbb32d; --syn-variable: #4695f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="selenized"]:not([data-scheme="light"]) {
+    --bg: #103c48; --surface: #184956; --sidebar-bg: #184956;
+    --fg: #adbcbc; --fg-strong: #cad8d9; --fg-soft: #adbcbc; --muted: #72898f;
+    --rule: #184956; --rule-strong: #2d5b69;
+    --accent: #4695f7; --link: #4695f7;
+    --code-bg: #184956; --code-fg: #cad8d9; --tag-bg: #184956;
+    --todo: #fa5750; --active: #ed8649; --done: #75b938;
+    --note: #4695f7; --tip: #75b938; --important: #af88eb; --warning: #dbb32d; --caution: #fa5750;
+    --syn-keyword: #75b938; --syn-string: #41c7b9; --syn-comment: #72898f; --syn-function: #4695f7;
+    --syn-constant: #af88eb; --syn-type: #dbb32d; --syn-variable: #4695f7;
+  }
+}
+
+:root[data-scheme="dark"] { --on-keyword: var(--bg); }
+@media (prefers-color-scheme: dark) { :root:not([data-scheme="light"]) { --on-keyword: var(--bg); } }
+
+@font-face { font-family: "Open Sans"; src: url("/vendor/fonts/open-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 300 800; font-display: swap; }
+@font-face { font-family: "Open Sans"; src: url("/vendor/fonts/open-sans-latin-wght-italic.woff2") format("woff2"); font-weight: 300 800; font-style: italic; font-display: swap; }
+
+/* VitePress default theme as an org-preview preset.
+   Sources: vitepress/dist/client/theme-default/styles/{vars,base,fonts}.css,
+   components/{vp-doc,custom-block,vp-code-group}.css, the built site's CSS,
+   and the Shiki themes it ships (@shikijs/themes github-light / github-dark).
+
+   Fonts (as the theme uses them):
+   - text:   'Inter', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+             'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'
+             (--vp-font-family-base; Inter is already vendored here)
+   - mono:   ui-monospace, 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono',
+             'Courier New', monospace (--vp-font-family-mono; system fonts
+             only, no webfont, so nothing to download)
+   - base size: 16px (html and body), i.e. --base-size: 100%
+   - line height: body 24px (1.5), paragraphs 28px (1.75) -> --leading: 1.75
+   - headings: weight 600 (h1 28px / 32px from 768px, h2 24px, h3 20px, h4 18px)
+   - inline code 0.875em (--vp-code-font-size); code blocks line-height 1.7
+   - content column: max-width 688px (43rem at 16px)
+   Suggested settings: --font-text: "Inter", ui-sans-serif, system-ui, sans-serif;
+   --font-code: ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono",
+   "Courier New", monospace; --base-size: 100%; --head-weight: 600;
+   --code-size: 0.875em.
+
+   Callout mapping (VitePress custom blocks / GitHub alerts -> org blocks):
+   note -> note (grey default-soft tint, brand text accents), tip -> tip
+   (brand/indigo), important -> important (purple), warning -> warning
+   (yellow), caution -> caution (red; danger uses the same red).
+   VitePress has no info kind of ours to map to; info equals note.
+   --note-bg ... --caution-bg are extra tokens: the theme's semi-transparent
+   "soft" colours, which are not a fixed mix of the -1 text colour. */
+
+:root[data-palette="vitepress"] {
+  --bg: #ffffff; --surface: #f6f6f7; --sidebar-bg: #f6f6f7;
+  /* fg-soft and muted: text-2. text-3 (#929295) is too faint for pills. */
+  --fg: #3c3c43; --fg-soft: #67676c; --muted: #67676c;
+  --rule: #e2e2e3; --rule-strong: #c2c2c4;
+  --accent: #3451b2; --link: #3451b2;
+  --code-bg: rgba(142, 150, 170, 0.14); --code-fg: #3451b2; --tag-bg: rgba(142, 150, 170, 0.14);
+  /* No TODO colours in the theme: danger-1, warning-1, success-1. */
+  --todo: #b8272c; --active: #915930; --done: #18794e;
+  --note: #3451b2; --tip: #3451b2; --important: #6f42c1; --warning: #915930; --caution: #b8272c;
+  --note-bg: rgba(142, 150, 170, 0.14); --tip-bg: rgba(100, 108, 255, 0.14);
+  --important-bg: rgba(159, 122, 234, 0.14); --warning-bg: rgba(234, 179, 8, 0.14);
+  --caution-bg: rgba(244, 63, 94, 0.14);
+  /* github-light: type = support (#005cc5), the theme has no own type colour. */
+  --syn-keyword: #d73a49; --syn-string: #032f62; --syn-comment: #6a737d; --syn-function: #6f42c1;
+  --syn-constant: #005cc5; --syn-type: #005cc5; --syn-variable: #e36209;
+}
+:root[data-palette="vitepress"][data-scheme="dark"] {
+    --bg: #1b1b1f; --surface: #161618; --sidebar-bg: #161618;
+    --fg: #dfdfd6; --fg-soft: #98989f; --muted: #98989f;
+    --rule: #2e2e32; --rule-strong: #3c3f44;
+    --accent: #a8b1ff; --link: #a8b1ff;
+    --code-bg: rgba(101, 117, 133, 0.16); --code-fg: #a8b1ff; --tag-bg: rgba(101, 117, 133, 0.16);
+    --todo: #f66f81; --active: #f9b44e; --done: #3dd68c;
+    --note: #a8b1ff; --tip: #a8b1ff; --important: #c8abfa; --warning: #f9b44e; --caution: #f66f81;
+    --note-bg: rgba(101, 117, 133, 0.16); --tip-bg: rgba(100, 108, 255, 0.16);
+    --important-bg: rgba(159, 122, 234, 0.16); --warning-bg: rgba(234, 179, 8, 0.16);
+    --caution-bg: rgba(244, 63, 94, 0.16);
+    --syn-keyword: #f97583; --syn-string: #9ecbff; --syn-comment: #6a737d; --syn-function: #b392f0;
+    --syn-constant: #79b8ff; --syn-type: #79b8ff; --syn-variable: #ffab70;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="vitepress"]:not([data-scheme="light"]) {
+    --bg: #1b1b1f; --surface: #161618; --sidebar-bg: #161618;
+    --fg: #dfdfd6; --fg-soft: #98989f; --muted: #98989f;
+    --rule: #2e2e32; --rule-strong: #3c3f44;
+    --accent: #a8b1ff; --link: #a8b1ff;
+    --code-bg: rgba(101, 117, 133, 0.16); --code-fg: #a8b1ff; --tag-bg: rgba(101, 117, 133, 0.16);
+    --todo: #f66f81; --active: #f9b44e; --done: #3dd68c;
+    --note: #a8b1ff; --tip: #a8b1ff; --important: #c8abfa; --warning: #f9b44e; --caution: #f66f81;
+    --note-bg: rgba(101, 117, 133, 0.16); --tip-bg: rgba(100, 108, 255, 0.16);
+    --important-bg: rgba(159, 122, 234, 0.16); --warning-bg: rgba(234, 179, 8, 0.16);
+    --caution-bg: rgba(244, 63, 94, 0.16);
+    --syn-keyword: #f97583; --syn-string: #9ecbff; --syn-comment: #6a737d; --syn-function: #b392f0;
+    --syn-constant: #79b8ff; --syn-type: #79b8ff; --syn-variable: #ffab70;
+  }
+}
+
+/* Shape. Px values from the theme, as rem at a 16px base. */
+:root[data-shape="vitepress"] { --measure: 43rem; --leading: 1.75; --radius: 8px; }
+/* Callouts: soft fill, no border, no icon; title in text colour, 600, same size. */
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) {
+  --callout-bg: var(--note-bg, color-mix(in srgb, var(--callout) 14%, transparent));
+  margin: 1rem 0; padding: 1rem 1rem 0.5rem;
+  border-color: transparent; border-radius: 8px;
+  background: var(--callout-bg);
+  font-size: 0.875rem; line-height: 1.5rem;
+}
+:root[data-shape="vitepress"] div.tip { --callout-bg: var(--tip-bg, color-mix(in srgb, var(--callout) 14%, transparent)); }
+:root[data-shape="vitepress"] div.important { --callout-bg: var(--important-bg, color-mix(in srgb, var(--callout) 14%, transparent)); }
+:root[data-shape="vitepress"] div.warning { --callout-bg: var(--warning-bg, color-mix(in srgb, var(--callout) 14%, transparent)); }
+:root[data-shape="vitepress"] div.caution { --callout-bg: var(--caution-bg, color-mix(in srgb, var(--callout) 14%, transparent)); }
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) p { margin: 0.5rem 0; }
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p {
+  margin: 0; font-weight: 600; font-size: 1em; color: var(--fg);
+}
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p::before { content: none; }
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) > :last-child { margin-bottom: 0.5rem; }
+/* Inside a callout: links and code take the kind colour; code stacks another soft layer. */
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) a {
+  color: inherit; font-weight: 600;
+}
+:root[data-shape="vitepress"] :is(div.note, div.tip, div.important, div.warning, div.caution) :not(pre) > code {
+  color: var(--callout); background: var(--callout-bg); font-size: 0.8125rem;
+}
+/* Inline code and verbatim: brand-coloured on a grey soft fill. */
+:root[data-shape="vitepress"] :not(pre, h1, h2, h3, h4, h5, h6) > code { color: var(--code-fg); }
+:root[data-shape="vitepress"] :not(pre) > code { padding: 3px 6px; border-radius: 4px; }
+/* Headings: tight tracking, rule above h2. */
+:root[data-shape="vitepress"] :is(h1, h2) { letter-spacing: -0.02em; }
+:root[data-shape="vitepress"] h1 { font-size: 2rem; line-height: 2.5rem; }
+:root[data-shape="vitepress"] h2 { margin: 3rem 0 1rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); font-size: 1.5rem; line-height: 2rem; }
+:root[data-shape="vitepress"] h3 { margin: 2rem 0 0; font-size: 1.25rem; line-height: 1.75rem; }
+:root[data-shape="vitepress"] h4 { margin: 1.5rem 0 0; font-size: 1.125rem; line-height: 1.5rem; }
+/* Links: underlined text, not a border. Hover is brand-2 in the theme; no token for it. */
+:root[data-shape="vitepress"] a { border-bottom: 0; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+:root[data-shape="vitepress"] #TOC a { text-decoration: none; font-weight: inherit; }
+:root[data-shape="vitepress"] blockquote { padding-left: 1rem; border-left: 2px solid var(--rule); }
+/* Tables: full grid, zebra rows, 14px cells, header in text-2 on bg-soft. */
+:root[data-shape="vitepress"] table { width: auto; font-size: 0.875rem; }
+:root[data-shape="vitepress"] :is(th, td) { padding: 8px 16px; border: 1px solid var(--rule); }
+:root[data-shape="vitepress"] thead th { color: var(--fg-soft); background: var(--surface); border-bottom-color: var(--rule); }
+:root[data-shape="vitepress"] tbody tr:nth-child(2n) { background: var(--surface); }
+/* Src blocks: borderless bg-alt panel, 20px 24px padding, line-height 1.7. */
+:root[data-shape="vitepress"] pre:not(.mermaid) { padding: 20px 24px; border: 0; line-height: 1.7; }
+:root[data-shape="vitepress"] .org-preview-tabs { border: 0; background: var(--surface); }
+:root[data-shape="vitepress"] .org-preview-tabbar { padding: 0 12px; border-bottom-color: var(--rule); }
+:root[data-shape="vitepress"] .org-preview-tabbar button { padding: 0 12px; line-height: 48px; font-size: 0.875rem; font-weight: 500; color: var(--fg-soft); }
+
+/* Zensical preset (successor of Material for MkDocs), "modern" variant as
+   the built site loads it (assets/stylesheets/modern/main.ebb7f775.min.css,
+   palette.b60ce83d.min.css). Site config: scheme default / slate,
+   primary indigo, accent indigo, <style>:root{--md-text-font:"Inter";
+   --md-code-font:"JetBrains Mono"}</style>.
+
+   Text font:   "Inter", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif
+   Mono font:   "JetBrains Mono", SFMono-Regular, Consolas, Menlo, monospace
+   Base size:   15px (html 125% x .md-typeset .75rem); 18px at viewports >= 125em (html 150%)
+   Line height: 1.8 (.md-typeset), letter-spacing -.01em; pre 1.5
+   Headings:    700 (h1-h6); h1 1.875em, h2 1.5em, h3 1.25em, h4 1em, h5/h6 .8em
+   Code size:   .8533em (12.8px); admonitions and tables .64rem (12.8px)
+   Fonts: Inter and JetBrains Mono, both already vendored
+   (InterVariable*.woff2, jetbrains-mono-latin-wght-normal.woff2); the site
+   also loads JetBrains Mono italic, which we lack
+   (@fontsource-variable/jetbrains-mono, wght-italic) if needed.
+
+   Colours: the theme writes most greys as alpha (#000000de, hsla(225deg
+   15% 90% / .82)); they are composited here onto the theme's own bg
+   (#fff / hsl(225deg 15% 5%)) to opaque hex. */
+
+/* Palette */
+:root[data-palette="zensical"] {
+  /* --surface: --md-code-bg-color (the theme's only raised surface, used by
+     code blocks). --sidebar-bg: the sidebar uses --md-default-bg-color--light
+     (translucent bg), so bg. --muted = --fg-soft = --md-default-fg-color--light.
+     --rule = --md-default-fg-color--lightest (hr); --rule-strong =
+     --md-typeset-table-color (table borders). */
+  --bg: #ffffff; --surface: #f5f5f5; --sidebar-bg: #ffffff;
+  --fg: #212121; --fg-soft: #737373; --muted: #737373; --head-fg: #212121;
+  --rule: #f2f2f2; --rule-strong: #e0e0e0;
+  --accent: #526cfe; --link: #4051b5;
+  /* --tag-bg: no equivalent; --md-default-fg-color--lightest. */
+  --code-bg: #f5f5f5; --code-fg: #36464e; --tag-bg: #f2f2f2;
+  /* Keywords: no equivalent; admonition colours danger / warning / success. */
+  --todo: #ff1744; --active: #ff9100; --done: #00c853;
+  --note: #448aff; --tip: #00bfa5; --important: #00b8d4; --warning: #ff9100; --caution: #ff1744;
+  /* --md-code-hl-*: keyword, string, comment (fg--light on code bg),
+     function, number (for --syn-constant: dv/bn/fl are numbers),
+     constant-color (builtins, for --syn-type), variable (fg--light). */
+  --syn-keyword: #3f6ec6; --syn-string: #1c7d4d; --syn-comment: #6e6e6e; --syn-function: #a846b9;
+  --syn-constant: #d52a2a; --syn-type: #6e59d9; --syn-variable: #6e6e6e;
+}
+:root[data-palette="zensical"][data-scheme="dark"] {
+    --bg: #0b0c0f; --surface: #14171f; --sidebar-bg: #0b0c0f;
+    --fg: #bbbdc2; --fg-soft: #838589; --muted: #838589; --head-fg: #ffffff;
+    --rule: #252629; --rule-strong: #26272a;
+    --accent: #526cfe; --link: #5488e8;
+    --code-bg: #14171f; --code-fg: #c2c7d6; --tag-bg: #252629;
+    --todo: #ff1744; --active: #ff9100; --done: #00c853;
+    --note: #448aff; --tip: #00bfa5; --important: #00b8d4; --warning: #ff9100; --caution: #ff1744;
+    --syn-keyword: #6791e0; --syn-string: #2fb170; --syn-comment: #878a90; --syn-function: #c973d9;
+    --syn-constant: #e6695b; --syn-type: #9383e2; --syn-variable: #878a90;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="zensical"]:not([data-scheme="light"]) {
+    --bg: #0b0c0f; --surface: #14171f; --sidebar-bg: #0b0c0f;
+    --fg: #bbbdc2; --fg-soft: #838589; --muted: #838589; --head-fg: #ffffff;
+    --rule: #252629; --rule-strong: #26272a;
+    --accent: #526cfe; --link: #5488e8;
+    --code-bg: #14171f; --code-fg: #c2c7d6; --tag-bg: #252629;
+    --todo: #ff1744; --active: #ff9100; --done: #00c853;
+    --note: #448aff; --tip: #00bfa5; --important: #00b8d4; --warning: #ff9100; --caution: #ff1744;
+    --syn-keyword: #6791e0; --syn-string: #2fb170; --syn-comment: #878a90; --syn-function: #c973d9;
+    --syn-constant: #e6695b; --syn-type: #9383e2; --syn-variable: #878a90;
+  }
+}
+
+/* Shape. Theme sizes are rem at a 20px root; converted to em of the
+   element's own font size. */
+:root[data-shape="zensical"] {
+  --font-text: "Inter", -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --font-code: "JetBrains Mono", SFMono-Regular, Consolas, Menlo, monospace;
+  --base-size: 93.75%; --leading: 1.8; --head-weight: 700; --code-size: 0.8533em; --radius: 8px;
+  --icon-note: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'><path d='m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551'/></svg>");
+  --icon-tip: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'><path d='M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4'/></svg>");
+  --icon-important: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'><circle cx='12' cy='12' r='10'/><path d='M12 16v-4M12 8h.01'/></svg>");
+  --icon-warning: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'><path d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01'/></svg>");
+  --icon-caution: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' viewBox='0 0 24 24'><path d='M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z'/></svg>");
+}
+:root[data-shape="zensical"] main { letter-spacing: -0.01em; }
+
+/* Callouts: no border, 10% tint, 12.8px text, bold title in text colour,
+   only the 20px stroke icon carries the kind. */
+:root[data-shape="zensical"] :is(div.note, div.tip, div.important, div.warning, div.caution) {
+  margin: 1.5625em 0; padding: 0 1.25em; font-size: 0.8533em;
+  border: 0; border-radius: 0.5em; background: color-mix(in srgb, var(--callout) 10%, var(--bg));
+}
+:root[data-shape="zensical"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p {
+  gap: 0.75em; margin: 0.9375em 0 1em; font-size: inherit; font-weight: 700; color: var(--fg);
+}
+:root[data-shape="zensical"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p::before {
+  width: 1.5625em; height: 1.5625em; background: var(--callout);
+}
+:root[data-shape="zensical"] :is(div.note, div.tip, div.important, div.warning, div.caution) > :last-child { margin-bottom: 0.9375em; }
+:root[data-shape="zensical"] :is(div.note, div.tip, div.important, div.warning, div.caution) :not(pre) > code { background: var(--code-bg); }
+
+/* Inline code and verbatim (both render as code). */
+:root[data-shape="zensical"] :not(pre) > code { padding: 0.2em 0.4em; border-radius: 4px; color: var(--code-fg); }
+
+/* Headings */
+:root[data-shape="zensical"] :is(h1, h2, h3, h4, h5, h6) { color: var(--head-fg, var(--fg-strong, var(--fg))); }
+:root[data-shape="zensical"] h1 { margin: 0 0 1.25em; font-size: 1.875em; line-height: 1.3; letter-spacing: -0.025em; }
+:root[data-shape="zensical"] h2 { margin: 1.6em 0 0.64em; font-size: 1.5em; line-height: 1.4; letter-spacing: -0.025em; }
+:root[data-shape="zensical"] h3 { margin: 1.6em 0 0.8em; font-size: 1.25em; line-height: 1.5; }
+:root[data-shape="zensical"] h4 { margin: 1em 0; }
+:root[data-shape="zensical"] :is(h5, h6) { margin: 1.25em 0; font-size: 0.8em; color: var(--fg-soft); }
+:root[data-shape="zensical"] h5 { text-transform: uppercase; }
+
+/* Links: underlined, hover in the accent colour. */
+:root[data-shape="zensical"] main a:not(#TOC a) { border-bottom: 0; text-decoration: underline; }
+:root[data-shape="zensical"] main a:not(#TOC a):hover { color: var(--accent); }
+
+/* Tables: framed, content width, 12.8px, rule above each body row. */
+:root[data-shape="zensical"] main table {
+  width: auto; max-width: 100%; font-size: 0.8533em; border-collapse: separate; border-spacing: 0;
+  border: 1px solid var(--rule-strong); border-radius: 2px;
+}
+:root[data-shape="zensical"] main :is(th, td) { padding: 0.9375em 1.25em; border-bottom: 0; }
+:root[data-shape="zensical"] main thead th { font-weight: 700; border-bottom: 0; }
+:root[data-shape="zensical"] main td { border-top: 1px solid var(--rule-strong); }
+/* Row hover: --md-typeset-table-color--light, derived as a 3.5% fg tint. */
+:root[data-shape="zensical"] main tbody tr:hover { background: color-mix(in srgb, var(--fg) 3.5%, transparent); }
+
+/* Src blocks: no border, code background, 8px radius. */
+:root[data-shape="zensical"] pre:not(.mermaid) { padding: 0.82em 1.25em; line-height: 1.5; border: 0; background: var(--code-bg); }
+/* Comments are not italic in the theme. */
+:root[data-shape="zensical"] code span:is(.co, .cv, .do, .an) { font-style: normal; }
+
+/* Starlight (@astrojs/starlight 0.42.10) as an org-preview preset.
+   Sources: dist/style/props.css, asides.css, markdown.css, reset.css and the
+   built Expressive Code CSS (_astro/ec.*.css) plus its inline token colours.
+
+   Text font:   -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+                'Helvetica Neue', 'Noto Sans', Arial, sans-serif,
+                'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+                'Noto Color Emoji'                       (--sl-font-system)
+   Mono font:   ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+                'Liberation Mono', 'Courier New', monospace
+                                                        (--sl-font-system-mono)
+   Fonts:       system stacks only, nothing to download (no Fontsource package).
+   Base size:   16px (--sl-text-body: 1rem, root left at browser default).
+   Line height: 1.75 body (--sl-line-height), 1.2 headings, 1.75 code blocks.
+   Headings:    weight 600, no letter-spacing, colour --sl-color-white.
+   Code size:   inline 13px (--sl-text-code-sm), blocks 14px (--sl-text-code).
+   Measure:     45rem content column (--sl-content-width).
+
+   Callouts: Starlight has note (blue), tip (purple), caution (orange), danger
+   (red). Mapped: note->note, tip->tip, important->note (blue, same colours as
+   note: Starlight has no fifth kind), warning->caution, caution->danger.
+   Each kind carries three shades like Starlight's asides: --<kind> is the
+   border (mid shade), --<kind>-low the background, --<kind>-high the title. */
+
+/* Palette: light. Starlight's :root is dark; light is [data-theme='light']. */
+:root[data-palette="starlight"] {
+  --bg: hsl(0, 0%, 100%); --surface: hsl(224, 19%, 97%); --sidebar-bg: hsl(0, 0%, 100%);
+  --fg: hsl(224, 10%, 23%); --fg-strong: hsl(224, 10%, 10%); --fg-soft: hsl(224, 7%, 36%); --muted: hsl(224, 7%, 36%);
+  --rule: hsl(224, 6%, 77%); --rule-strong: hsl(224, 6%, 56%);
+  --accent: hsl(234, 90%, 60%); --link: hsl(234, 90%, 60%);
+  --code-bg: hsl(224, 20%, 94%); --code-fg: hsl(224, 10%, 23%); --tag-bg: hsl(224, 20%, 94%);
+  /* No keyword colours in Starlight: red/orange/green -high shades, so white pill text stays readable. */
+  --todo: hsl(339, 80%, 30%); --active: hsl(41, 80%, 25%); --done: hsl(101, 80%, 22%);
+  --note: hsl(234, 90%, 60%); --tip: hsl(281, 90%, 60%); --important: hsl(234, 90%, 60%); --warning: hsl(41, 90%, 60%); --caution: hsl(339, 90%, 60%);
+  --note-low: hsl(234, 88%, 90%); --tip-low: hsl(281, 80%, 90%); --warning-low: hsl(41, 90%, 88%); --caution-low: hsl(339, 80%, 90%);
+  --note-high: hsl(234, 80%, 30%); --tip-high: hsl(281, 90%, 30%); --warning-high: hsl(41, 80%, 25%); --caution-high: hsl(339, 80%, 30%);
+  /* Syntax: Starlight's Night Owl Light token colours as built. No comment or
+     type token in the build: comment = EC gutter fg, type = its operator colour. */
+  --syn-keyword: #8844ae; --syn-string: #984e4d; --syn-comment: #788b94; --syn-function: #3b61b0;
+  --syn-constant: #aa0982; --syn-type: #096e72; --syn-variable: #3b61b0;
+}
+:root[data-palette="starlight"][data-scheme="dark"] {
+    --bg: hsl(224, 10%, 10%); --surface: hsl(224, 14%, 16%); --sidebar-bg: hsl(224, 14%, 16%);
+    --fg: hsl(224, 6%, 77%); --fg-strong: hsl(0, 0%, 100%); --fg-soft: hsl(224, 6%, 56%); --muted: hsl(224, 6%, 56%);
+    --rule: hsl(224, 10%, 23%); --rule-strong: hsl(224, 7%, 36%);
+    --accent: hsl(224, 100%, 60%); --link: hsl(224, 100%, 85%);
+    --code-bg: hsl(224, 10%, 23%); --code-fg: hsl(224, 6%, 77%); --tag-bg: hsl(224, 14%, 16%);
+    --todo: hsl(339, 82%, 63%); --active: hsl(41, 82%, 63%); --done: hsl(101, 82%, 63%);
+    --note: hsl(234, 100%, 60%); --tip: hsl(281, 82%, 63%); --important: hsl(234, 100%, 60%); --warning: hsl(41, 82%, 63%); --caution: hsl(339, 82%, 63%);
+    --note-low: hsl(234, 54%, 20%); --tip-low: hsl(281, 39%, 22%); --warning-low: hsl(41, 39%, 22%); --caution-low: hsl(339, 39%, 22%);
+    --note-high: hsl(234, 100%, 87%); --tip-high: hsl(281, 82%, 89%); --warning-high: hsl(41, 82%, 87%); --caution-high: hsl(339, 82%, 87%);
+    --syn-keyword: #c792ea; --syn-string: #ecc48d; --syn-comment: #63798b; --syn-function: #82aaff;
+    --syn-constant: #f78c6c; --syn-type: #7fdbca; --syn-variable: #c5e478;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="starlight"]:not([data-scheme="light"]) {
+    --bg: hsl(224, 10%, 10%); --surface: hsl(224, 14%, 16%); --sidebar-bg: hsl(224, 14%, 16%);
+    --fg: hsl(224, 6%, 77%); --fg-strong: hsl(0, 0%, 100%); --fg-soft: hsl(224, 6%, 56%); --muted: hsl(224, 6%, 56%);
+    --rule: hsl(224, 10%, 23%); --rule-strong: hsl(224, 7%, 36%);
+    --accent: hsl(224, 100%, 60%); --link: hsl(224, 100%, 85%);
+    --code-bg: hsl(224, 10%, 23%); --code-fg: hsl(224, 6%, 77%); --tag-bg: hsl(224, 14%, 16%);
+    --todo: hsl(339, 82%, 63%); --active: hsl(41, 82%, 63%); --done: hsl(101, 82%, 63%);
+    --note: hsl(234, 100%, 60%); --tip: hsl(281, 82%, 63%); --important: hsl(234, 100%, 60%); --warning: hsl(41, 82%, 63%); --caution: hsl(339, 82%, 63%);
+    --note-low: hsl(234, 54%, 20%); --tip-low: hsl(281, 39%, 22%); --warning-low: hsl(41, 39%, 22%); --caution-low: hsl(339, 39%, 22%);
+    --note-high: hsl(234, 100%, 87%); --tip-high: hsl(281, 82%, 89%); --warning-high: hsl(41, 82%, 87%); --caution-high: hsl(339, 82%, 87%);
+    --syn-keyword: #c792ea; --syn-string: #ecc48d; --syn-comment: #63798b; --syn-function: #82aaff;
+    --syn-constant: #f78c6c; --syn-type: #7fdbca; --syn-variable: #c5e478;
+  }
+}
+
+/* Shape. Heading sizes are Starlight's desktop (>=50em) rem values; they scale
+   with our --base-size. Without the starlight palette, -low/-high fall back
+   to mixes of the kind colour. */
+:root[data-shape="starlight"] :is(h1, h2, h3, h4, h5, h6) { font-weight: 600; line-height: 1.2; letter-spacing: normal; margin: 1.5em 0 1rem; }
+:root[data-shape="starlight"] h1 { font-size: 2.625rem; }
+:root[data-shape="starlight"] h2 { font-size: 2.1875rem; }
+:root[data-shape="starlight"] h3 { font-size: 1.8125rem; }
+:root[data-shape="starlight"] h4 { font-size: 1.5rem; }
+:root[data-shape="starlight"] h5 { font-size: 1.125rem; }
+@media (max-width: 50em) {
+  :root[data-shape="starlight"] h1 { font-size: 2.1875rem; }
+  :root[data-shape="starlight"] h2 { font-size: 1.8125rem; }
+  :root[data-shape="starlight"] h3 { font-size: 1.5rem; }
+  :root[data-shape="starlight"] h4 { font-size: 1.25rem; }
+}
+/* Links: browser underline, accent text, hover to the heading colour. */
+:root[data-shape="starlight"] a:not(#TOC a) { border-bottom: 0; text-decoration: underline; }
+:root[data-shape="starlight"] a:not(#TOC a):hover { color: var(--fg-strong, var(--fg)); }
+/* Inline code and verbatim (both <code>): square, 13px, text colour. */
+:root[data-shape="starlight"] :not(pre) > code { border-radius: 0; padding: 0.125rem 0.375rem; margin-block: -0.125rem; font-size: 0.8125em; color: inherit; }
+:root[data-shape="starlight"] :is(h1, h2, h3, h4, h5, h6) code { font-size: inherit; }
+/* Src blocks: square frame, 75% gray-5 border, 14px, body leading. */
+:root[data-shape="starlight"] pre { border-radius: 0; border-color: color-mix(in srgb, var(--rule), transparent 25%); padding: 0.75rem 1rem; font-size: 0.875em; line-height: 1.75; }
+:root[data-shape="starlight"] .org-preview-tabs { border-radius: 0; border-color: color-mix(in srgb, var(--rule), transparent 25%); }
+:root[data-shape="starlight"] .org-preview-tabbar { background: var(--bg); padding: 0; }
+:root[data-shape="starlight"] .org-preview-tabbar button { border-bottom: 0; border-top: 1px solid transparent; margin: 0; }
+:root[data-shape="starlight"] .org-preview-tabs[data-tab="preview"] .org-preview-tabbar [data-tab="preview"],
+:root[data-shape="starlight"] .org-preview-tabs[data-tab="code"] .org-preview-tabbar [data-tab="code"] { color: var(--fg); border-top-color: var(--link); background: var(--surface); }
+/* Tables: content width, cells ruled below, no outer cell padding, body size. */
+:root[data-shape="starlight"] table { display: block; overflow: auto; width: auto; border-collapse: separate; border-spacing: 0; font-size: inherit; }
+:root[data-shape="starlight"] :is(th, td) { padding: 0.5rem 1rem; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+:root[data-shape="starlight"] :is(th, td):first-child { padding-inline-start: 0; }
+:root[data-shape="starlight"] :is(th, td):last-child { padding-inline-end: 0; }
+:root[data-shape="starlight"] thead th { font-weight: 600; border-bottom-color: var(--rule); }
+/* Callouts: Starlight asides, square, 0.25rem left border, -low fill. */
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) {
+  --callout-low: var(--note-low, color-mix(in srgb, var(--callout) 15%, var(--bg)));
+  --callout-high: var(--note-high, var(--callout));
+  margin: 1rem 0; padding: 1rem; border: 0; border-inline-start: 0.25rem solid var(--callout);
+  border-radius: 0; background: var(--callout-low); color: var(--fg-strong, var(--fg));
+}
+:root[data-shape="starlight"] div.tip { --callout-low: var(--tip-low, color-mix(in srgb, var(--callout) 15%, var(--bg))); --callout-high: var(--tip-high, var(--callout)); }
+:root[data-shape="starlight"] div.warning { --callout-low: var(--warning-low, color-mix(in srgb, var(--callout) 15%, var(--bg))); --callout-high: var(--warning-high, var(--callout)); }
+:root[data-shape="starlight"] div.caution { --callout-low: var(--caution-low, color-mix(in srgb, var(--callout) 15%, var(--bg))); --callout-high: var(--caution-high, var(--callout)); }
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p { gap: 0.5rem; margin: 0 0 0.5rem; font-size: 1.125em; font-weight: 600; line-height: 1.2; color: var(--callout-high); }
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p::before { width: 1.333em; height: 1.333em; }
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) > :last-child { margin-bottom: 0; }
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) :not(pre) > code { background: color-mix(in srgb, var(--callout-high) 12%, transparent); }
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) a { color: var(--callout-high); }
+:root[data-shape="starlight"] :is(div.note, div.tip, div.important, div.warning, div.caution) :is(th, td) { border-color: color-mix(in srgb, var(--callout-high) 30%, transparent); }
+
+/* mdBook preset: palette "mdbook" + shape "mdbook".
+   Source: a built mdBook site (css/variables.css, general.css, chrome.css,
+   highlight.css, tomorrow-night.css, fonts/fonts.css). Light = theme
+   "light" + highlight.css; dark = theme "navy" (default_dark_theme in
+   index.html) + tomorrow-night.css, as book.js pairs them.
+
+   Typography as the theme uses it:
+   - Text font:   "Open Sans", sans-serif              (html, general.css)
+   - Mono font:   "Source Code Pro", Consolas, "Ubuntu Mono", Menlo,
+                  "DejaVu Sans Mono", monospace, monospace  (--mono-font)
+   - Code size:   0.875em                               (--code-font-size)
+   - Base size:   16px (:root 62.5% = 10px, body 1.6rem)
+   - Line height: 1.45em on p, ol, ul; everything else "normal"
+   - Headings:    no weight set, so the UA default bold (700); UA sizes
+                  (h1 2em, h2 1.5em, h3 1.17em), no letter-spacing
+   - Measure:     750px (--content-max-width)
+   Bundled fonts (fonts/):
+   - Open Sans v17, all charsets, 300/400/600/700/800 + italics, woff2;
+     Apache License 2.0 (OPEN-SANS-LICENSE.txt). Fontsource: @fontsource/open-sans
+   - Source Code Pro v11, all charsets, 500 only, woff2; SIL OFL 1.1
+     (SOURCE-CODE-PRO-LICENSE.txt). Fontsource: @fontsource/source-code-pro */
+
+/* Token map (light / navy):
+   --surface, --code-bg = .hljs background; --code-fg = --inline-code-color;
+   --rule = --table-border-color; --rule-strong = --table-header-bg;
+   --accent = --sidebar-active; --link = --links; --tag-bg = --theme-hover;
+   callouts = --blockquote-*-color; --todo/--done = caution/tip colour.
+   Derived (no equivalent in the theme):
+   --muted = --icons; --fg-soft: light uses --searchresults-header-fg,
+   navy has no soft text grey, so it mixes --fg into --bg;
+   --active = --blockquote-warning-color (--warning-border #ff8e00 is too
+   light for the white keyword-pill text). Syntax from hljs classes:
+   keyword=.hljs-keyword, string=.hljs-string, comment=.hljs-comment,
+   function=.hljs-title, constant=.hljs-number, type=.hljs-built_in/type,
+   variable=.hljs-variable. --md-table-head/-alt are extra tokens for the
+   shape's table rows. HSL values converted to hex. */
+:root[data-palette="mdbook"] {
+  --bg: #ffffff; --surface: #f6f7f6; --sidebar-bg: #fafafa;
+  --fg: #000000; --fg-soft: #666666; --muted: #747474;
+  --rule: #f2f2f2; --rule-strong: #cccccc;
+  --accent: #1f1fff; --link: #20609f;
+  --code-bg: #f6f7f6; --code-fg: #301900; --tag-bg: #e6e6e6;
+  --todo: #b52731; --active: #9a6700; --done: #008000;
+  --note: #0969da; --tip: #008000; --important: #8250df; --warning: #9a6700; --caution: #b52731;
+  --syn-keyword: #9d00ec; --syn-string: #008200; --syn-comment: #575757; --syn-function: #0030f2;
+  --syn-constant: #b21e00; --syn-type: #b21e00; --syn-variable: #d70025;
+  --md-table-head: #cccccc; --md-table-alt: #f7f7f7;
+}
+:root[data-palette="mdbook"][data-scheme="dark"] {
+    --bg: #161923; --surface: #1d1f21; --sidebar-bg: #282d3f;
+    --fg: #bcbdd0; --fg-soft: color-mix(in srgb, #bcbdd0 75%, #161923); --muted: #737480;
+    --rule: #1f2432; --rule-strong: #3d4561;
+    --accent: #2b79a2; --link: #2b79a2;
+    --code-bg: #1d1f21; --code-fg: #c5c8c6; --tag-bg: #282e40;
+    --todo: #f21424; --active: #d29922; --done: #09ca09;
+    --note: #4493f8; --tip: #09ca09; --important: #ab7df8; --warning: #d29922; --caution: #f21424;
+    --syn-keyword: #b294bb; --syn-string: #b5bd68; --syn-comment: #969896; --syn-function: #81a2be;
+    --syn-constant: #de935f; --syn-type: #de935f; --syn-variable: #cc6666;
+    --md-table-head: #3d4561; --md-table-alt: #1b1f2c;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="mdbook"]:not([data-scheme="light"]) {
+    --bg: #161923; --surface: #1d1f21; --sidebar-bg: #282d3f;
+    --fg: #bcbdd0; --fg-soft: color-mix(in srgb, #bcbdd0 75%, #161923); --muted: #737480;
+    --rule: #1f2432; --rule-strong: #3d4561;
+    --accent: #2b79a2; --link: #2b79a2;
+    --code-bg: #1d1f21; --code-fg: #c5c8c6; --tag-bg: #282e40;
+    --todo: #f21424; --active: #d29922; --done: #09ca09;
+    --note: #4493f8; --tip: #09ca09; --important: #ab7df8; --warning: #d29922; --caution: #f21424;
+    --syn-keyword: #b294bb; --syn-string: #b5bd68; --syn-comment: #969896; --syn-function: #81a2be;
+    --syn-constant: #de935f; --syn-type: #de935f; --syn-variable: #cc6666;
+    --md-table-head: #3d4561; --md-table-alt: #1b1f2c;
+  }
+}
+
+/* Shape: what mdBook visibly does differently from org.css. */
+:root[data-shape="mdbook"] { --base-size: 100%; --leading: 1.45; --measure: 750px; --head-weight: 700; --head-tracking: normal; --code-size: 0.875em; }
+/* Headings: UA sizes, header links in --fg, extra space above h2-h5. */
+:root[data-shape="mdbook"] :is(h1, h2, h3, h4, h5, h6) { color: var(--fg); line-height: normal; }
+:root[data-shape="mdbook"] h1 { font-size: 2rem; }
+:root[data-shape="mdbook"] h2 { font-size: 1.5rem; margin-top: 2.5em; }
+:root[data-shape="mdbook"] h3 { font-size: 1.17rem; margin-top: 2.5em; }
+:root[data-shape="mdbook"] :is(h4, h5) { margin-top: 2em; }
+/* Links: no rule under them, underline on hover. */
+:root[data-shape="mdbook"] a { border-bottom: 0; }
+:root[data-shape="mdbook"] a:hover { text-decoration: underline; }
+/* Inline code and verbatim: .hljs box, 3px radius, --inline-code-color. */
+:root[data-shape="mdbook"] :not(pre) > code { padding: 0.1em 0.3em; border-radius: 3px; color: var(--code-fg); background: var(--code-bg); }
+/* Tables: centred at content width, full cell grid, grey header, zebra rows. */
+:root[data-shape="mdbook"] table { width: auto; margin: 0 auto 1rem; font-size: 1em; }
+:root[data-shape="mdbook"] :is(th, td) { padding: 3px 20px; border: 1px solid var(--rule); }
+:root[data-shape="mdbook"] thead { background: var(--md-table-head); }
+:root[data-shape="mdbook"] thead th { border: 0; text-align: center; font-weight: 700; color: var(--fg); }
+:root[data-shape="mdbook"] thead tr { border: 1px solid var(--md-table-head); }
+:root[data-shape="mdbook"] tbody tr:nth-child(2n) { background: var(--md-table-alt); }
+/* Src blocks: flat .hljs box, no border or radius, 10px padding
+   (pre > code { padding: 1rem } at mdBook's 10px root). */
+:root[data-shape="mdbook"] pre { padding: 10px; border: 0; border-radius: 0; line-height: normal; background: var(--code-bg); }
+:root[data-shape="mdbook"] .org-preview-tabs { border-radius: 0; }
+:root[data-shape="mdbook"] .org-preview-code pre { background: var(--code-bg); }
+/* Callouts (.blockquote-tag): 4px left bar in the kind colour, no tint,
+   no frame. Only the title and bar carry the kind; the body stays in --fg
+   on purpose (the coloured text against the box "bites"). */
+:root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) {
+  padding: 2px 0 2px 20px;
+  border: 0;
+  border-left: 4px solid var(--callout);
+  border-radius: 0;
+  color: var(--fg);
+  background: transparent;
+}
+:root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p {
+  gap: 8px; margin: 2px 0 8px; font-size: 1em; font-weight: 600;
+}
+:root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p::before { width: 18px; height: 18px; }
+:root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) > :last-child { margin-bottom: 2px; }
+:root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) :not(pre) > code { background: var(--code-bg); }

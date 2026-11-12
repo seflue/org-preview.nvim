@@ -15,9 +15,9 @@ rendered on every change, unsaved, and pushed to the open tab.
   Markdown, Org, AsciiDoc or reStructuredText and Mermaid blocks show
   rendered, with the code on a second tab.
 - A bundled Org stylesheet styles TODO/DONE, priorities, tags and special
-  blocks (=#+begin_note= etc.) as callouts. On top of it goes a list of
-  stylesheet URLs; the default is [[https://watercss.kognise.dev/][water.css]]. Both follow the OS
-  light/dark setting, code highlighting included.
+  blocks (=#+begin_note= etc.) as callouts and follows the OS light/dark
+  setting, code highlighting included. On top of it goes an optional list
+  of stylesheet URLs, empty by default.
 - All page scripts, stylesheets and fonts of the plugin are bundled; the
   preview works offline except for the configured stylesheet URLs.
 - Converters are pluggable: a backend is a command reading Org on stdin.
@@ -88,7 +88,7 @@ require("org-preview").setup({
   host = "127.0.0.1",
   port = 0,             -- 0 = free port per Neovim instance, kept across restarts
   backend = "pandoc",   -- name of a built-in backend, or a backend table
-  css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
+  css = {},
   debounce_ms = 300,
   open = true,          -- open the browser when :OrgPreview starts the server
   csl = nil,            -- citation style (.csl) for pandoc; nil = Chicago author-date

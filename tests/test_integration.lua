@@ -60,7 +60,7 @@ T[":OrgPreview serves the rendered buffer"] = function()
   end)
   eq(code, 200)
   eq(body:find("<h1[^>]*>First heading") ~= nil, true)
-  eq(body:find("water.css", 1, true) ~= nil, true)
+  eq(body:find("/style/org.css", 1, true) ~= nil, true)
   eq(body:find('<nav id="TOC"', 1, true) ~= nil, true)
   eq(body:find('href="#first-heading"', 1, true) ~= nil, true)
 end

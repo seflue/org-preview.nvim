@@ -97,7 +97,7 @@ Defaults shown; pass any subset to `setup()`.
     
       -- Stylesheet URLs linked from <head>, in order. Local files are not
       -- served; use a URL the browser can fetch.
-      css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
+      css = {},
     
       -- Milliseconds of silence after the last change before rendering.
       debounce_ms = 300,

@@ -23,12 +23,14 @@ local client_script = [[
 <script src="/vendor/morphdom.min.js"></script>
 <script src="/vendor/katex.min.js"></script>
 <script src="/vendor/mermaid.min.js"></script>
+<script src="/vendor/play.js"></script>
 <script>
 const main = document.getElementById('org-preview-root');
 const SRC = 'data-org-preview-src';
 // A diagram's code tab holds a copy of its source, which stays code.
 const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';
-const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
+const scheme = document.documentElement.dataset.scheme;
+const theme = (scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'default';
 // Layout and look from the mermaid_style option, as JSON; a mermaid event
 // replaces it while the page is open.
 let mermaidStyle = document.body.dataset.orgPreviewMermaid;

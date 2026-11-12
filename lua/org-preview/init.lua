@@ -12,7 +12,7 @@ M.defaults = {
   host = "127.0.0.1",
   port = 0, -- 0 = pick a free port once per Neovim instance and keep it
   backend = "pandoc",
-  css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
+  css = {},
   debounce_ms = 300,
   open = true, -- open the browser via vim.ui.open when the server starts
   csl = nil, -- citation style file for the pandoc backend; nil = Chicago author-date
