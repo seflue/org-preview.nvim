@@ -48,8 +48,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the window (also from a picker) scrolls the page to the same text at the same relative height and shows a marker in
   the left margin; scrolling the page scrolls the Neovim window; selecting
   text in the page jumps to it in Neovim. Positions are matched by exported
-  heading and the fraction within its section, so `COMMENT` and `noexport`
-  headings are skipped as pandoc skips them. `sync` option and
+  heading and, in Org files, by the words of the line within its section,
+  so the marker sits on the cursor's line under large headings, after
+  drawers and images, and inside wrapped paragraphs; `COMMENT` and
+  `noexport` headings are skipped as pandoc skips them. A scroll that
+  Neovim animates does not pull the page back. `sync` option and
   `:OrgPreviewSyncToggle` turn it off.
 
 ### Changed

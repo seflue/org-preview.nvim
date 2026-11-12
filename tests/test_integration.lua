@@ -271,6 +271,30 @@ T["moving the cursor pushes its anchor and screen height"] = function()
   eq(math.abs(last.ratio - expected) < 1e-9, true)
 end
 
+T["moving the cursor pushes the words of its line, or the heading"] = function()
+  child.lua([[vim.api.nvim_buf_set_lines(0, 0, -1, false, {
+    '* One', ':PROPERTIES:', ':ID: x', ':END:', 'Some *bold* words', '* Two',
+  })]])
+  child.cmd("OrgPreview")
+  local events, proc = sync_stream()
+  local function sync_fraction(line)
+    return require("org-preview.sync").line_to_anchor({ 1, 6 }, line, 6).fraction
+  end
+  local function at(line)
+    set_cursor(line)
+    vim.wait(2000, function()
+      local last = events()[#events()]
+      return last ~= nil and last.fraction == sync_fraction(line)
+    end)
+    local last = events()[#events()]
+    return { last.heading, last.words, last.near }
+  end
+  eq(at(5), { nil, { "Some", "bold", "words" }, 0 })
+  eq(at(3), { nil, { "Some", "bold", "words" }, 1 })
+  eq(at(1), { true, nil, nil })
+  proc:kill()
+end
+
 T["a cursor that stays put pushes nothing more"] = function()
   set_sync_doc()
   child.cmd("OrgPreview")
@@ -409,6 +433,42 @@ T["POST /scroll puts the anchor at the same relative height and keeps the cursor
   eq(view(), { 62 - row, 62 })
 end
 
+T["POST /scroll finds the line by the words the page shows there"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  local function post(msg)
+    return select(2, H.post(URL .. "scroll", vim.json.encode(msg)))
+  end
+  -- Words: their line goes to the top row, whatever the fraction says.
+  eq(post({ index = 1, fraction = 0.9, ratio = 0, text = "one 7" }), 204)
+  eq(view()[1], 8)
+  -- The reading height on a heading: the heading's line.
+  eq(post({ index = 2, fraction = 0.5, ratio = 0, text = "two 1", heading = true }), 204)
+  eq(view()[1], 42)
+  -- Halfway through the blank gap above "one 20" (line 21): halfway from "one 11" (line 12).
+  child.lua("vim.api.nvim_buf_set_lines(0, 12, 20, false, { '', '', '', '', '', '', '', '' })")
+  eq(post({ index = 1, fraction = 0.1, ratio = 0, text = "one 20", gap = 0.5 }), 204)
+  eq(view()[1], 17)
+end
+
+T["POST /scroll puts the line nearest its row when a wrapped line is above it"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.o.columns = 40
+  -- Line 50 wraps to 5 rows. Line 53 ("two 11"), asked for row 5, is 2 rows
+  -- off with line 50 on top (row 7) and 3 rows off with line 51 (row 2).
+  child.api.nvim_buf_set_lines(0, 49, 50, false, { string.rep("word ", 39) })
+  local height = child.api.nvim_win_get_height(0)
+  eq(
+    select(
+      2,
+      H.post(URL .. "scroll", vim.json.encode({ index = 2, fraction = 0, ratio = 5.5 / height, text = "two 11" }))
+    ),
+    204
+  )
+  eq(view()[1], 50)
+end
+
 T["POST /scroll moves the cursor only as far as it has to"] = function()
   set_long_doc()
   child.cmd("OrgPreview")
@@ -458,7 +518,8 @@ T["POST /scroll with an animated scroll does not scroll the page back"] = functi
   vim.wait(300)
   local n = #events()
   eq(scroll(2, 0.5, 0.5), 204)
-  vim.wait(600)
+  -- The page leads until the view has rested for 500 ms.
+  vim.wait(900)
   child.lua("_G.redraws:stop()")
   local scrolled = {}
   for i = n + 1, #events() do
@@ -475,6 +536,30 @@ T["POST /scroll with an animated scroll does not scroll the page back"] = functi
   end)
   proc:kill()
   eq(events()[#events()].scroll, nil)
+end
+
+T["POST /scroll with an animation longer than the page's lead does not scroll the page back"] = function()
+  set_long_doc()
+  child.cmd("OrgPreview")
+  child.lua([[
+    require('mini.animate').setup({ scroll = { timing = require('mini.animate').gen_timing.linear({ duration = 1000, unit = 'total' }) } })
+    _G.redraws = vim.uv.new_timer()
+    _G.redraws:start(0, 10, vim.schedule_wrap(function() vim.cmd('redraw') end))
+  ]])
+  local events, proc = sync_stream()
+  vim.wait(300)
+  local n = #events()
+  eq(scroll(2, 0.5, 0.5), 204)
+  vim.wait(1800)
+  child.lua("_G.redraws:stop()")
+  proc:kill()
+  local scrolled = {}
+  for i = n + 1, #events() do
+    if events()[i].scroll ~= false then
+      scrolled[#scrolled + 1] = events()[i]
+    end
+  end
+  eq(scrolled, {})
 end
 
 T["POST /scroll does not push the cursor back to the page"] = function()

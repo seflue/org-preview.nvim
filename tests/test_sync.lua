@@ -277,4 +277,81 @@ T["find_in_section"]["returns nil without words to search"] = function()
   eq(find(1, 0, "*** ..."), nil)
 end
 
+T["cursor_words"] = MiniTest.new_set()
+
+local note = lines(table.concat({
+  "#+TITLE: Note", -- 1
+  "* First :tag:", -- 2
+  ":PROPERTIES:", -- 3
+  ":ID: 1111", -- 4
+  ":END:", -- 5
+  "", -- 6
+  "Some *bold* and =code= text, see [[https://example.org/x][the docs]] now.", -- 7
+  "- [ ] a checkbox item", -- 8
+  "  1. a numbered item", -- 9
+  "Isn't it — over?", -- 10
+  "#+begin_src lua", -- 11
+  "local x = 1", -- 12
+  "#+end_src", -- 13
+  "[[file:image.png]]", -- 14
+  "* Second", -- 15
+  "Last words.", -- 16
+  "", -- 17
+}, "\n"))
+local note_headings = { 2, 15 }
+
+local function words(line, col)
+  return sync.cursor_words(note, note_headings, line, col or 0)
+end
+
+T["cursor_words"]["gives the words the page shows, without markup or link targets"] = function()
+  eq(words(7), { words = { "Some", "bold", "and", "code", "text", "see", "the", "docs" }, near = 0 })
+end
+
+T["cursor_words"]["starts at the word under the cursor"] = function()
+  eq(words(7, 35).words, { "the", "docs", "now" })
+  eq(words(7, 16).words, { "code", "text", "see", "the", "docs", "now" })
+end
+
+T["cursor_words"]["leaves out list bullets, numbers and checkboxes"] = function()
+  eq(words(8).words, { "a", "checkbox", "item" })
+  eq(words(9).words, { "a", "numbered", "item" })
+end
+
+T["cursor_words"]["splits at apostrophes and dashes as the page's smart quotes do"] = function()
+  eq(words(10).words, { "Isn", "t", "it", "over" })
+end
+
+T["cursor_words"]["keeps the code of a src block"] = function()
+  eq(words(12).words, { "local", "x", "1" })
+end
+
+T["cursor_words"]["marks a heading line"] = function()
+  eq(words(2), { heading = true })
+end
+
+T["cursor_words"]["takes the next text line for a line the page does not show"] = function()
+  for _, line in ipairs({ 3, 4, 5, 6, 11 }) do
+    eq({ line, words(line).near }, { line, 1 })
+  end
+  eq(words(4).words[1], "Some")
+  eq(words(11).words, { "local", "x", "1" })
+end
+
+T["cursor_words"]["takes the previous text line at the end of a section"] = function()
+  eq(words(13), { words = { "local", "x", "1" }, near = -1 })
+  eq(words(14), { words = { "local", "x", "1" }, near = -1 })
+  eq(words(17), { words = { "Last", "words" }, near = -1 })
+end
+
+T["cursor_words"]["text_line_before finds the previous line that shows words"] = function()
+  eq(sync.text_line_before(note, note_headings, 12), 10)
+  eq(sync.text_line_before(note, note_headings, 7), 2)
+  eq(sync.text_line_before(note, note_headings, 16), 15)
+end
+
+T["cursor_words"]["gives nothing when the section shows no text"] = function()
+  eq(sync.cursor_words(lines("* A\n:PROPERTIES:\n:END:\n* B"), { 1, 4 }, 2, 0), nil)
+end
+
 return T

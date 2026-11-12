@@ -309,4 +309,140 @@ function M.find_in_section(lines, headings, anchor, text)
   return first + n - 1, best - starts[n]
 end
 
+local cursor_max_words = 8
+local image_ext = { png = true, jpg = true, jpeg = true, gif = true, svg = true, webp = true, avif = true }
+
+--- The words the page shows for one org line, from byte `col` (0-based) on:
+--- links show their description (an image link shows none), list bullets,
+--- numbers and checkboxes are drawn, not written. Letters and digits only,
+--- split as words_pattern splits.
+local function shown_words(line, col)
+  -- A cursor on a link's hidden target stands at the link.
+  for s, e in line:gmatch("()%[%[.-%]%]()") do
+    if col >= s - 1 and col < e - 1 then
+      col = s - 1
+    end
+  end
+  -- A cursor inside a word stands at its start.
+  while col > 0 and line:sub(col, col):find("[%w\128-\255]") do
+    col = col - 1
+  end
+  local function clean(s)
+    s = s:gsub("%[%[([^%]]*)%]%[([^%]]*)%]%]", "%2")
+    s = s:gsub("%[%[([^%]]*)%]%]", function(target)
+      return image_ext[(target:match("%.(%w+)$") or ""):lower()] and "" or target
+    end)
+    s = s:gsub("%[fn:[^%]]*%]", "")
+    s = s:gsub("^%s*[-+]%s+", ""):gsub("^%s+%*%s+", ""):gsub("^%s*%d+[.)]%s+", "")
+    s = s:gsub("^%[[ xX-]%]%s+", "")
+    return s:gsub("\226\128[\144-\167]", " ")
+  end
+  local skip = 0
+  for _ in clean(line:sub(1, col)):gmatch("[%w\128-\255]+") do
+    skip = skip + 1
+  end
+  local words = {}
+  for word in clean(line):gmatch("[%w\128-\255]+") do
+    if skip > 0 then
+      skip = skip - 1
+    else
+      words[#words + 1] = word
+      if #words == cursor_max_words then
+        break
+      end
+    end
+  end
+  return words
+end
+
+--- Lines of a section the page shows as text: not the heading, not a
+--- #+keyword or comment line, not a property drawer or a comment block.
+local function shown_lines(lines, first, last)
+  local shown = {}
+  local block, drawer
+  for i = first, last do
+    local line = lines[i]
+    if block then
+      if org_block_name(line, "[eE][nN][dD]") == block then
+        block = nil
+      elseif block ~= "comment" then
+        shown[i] = true
+      end
+    elseif drawer then
+      if line:match("^%s*:[eE][nN][dD]:%s*$") then
+        drawer = nil
+      elseif drawer ~= "properties" then
+        shown[i] = true
+      end
+    else
+      local name = org_block_name(line, "[bB][eE][gG][iI][nN]")
+      local drawer_name = line:match("^%s*:([%w_-]+):%s*$")
+      if name then
+        block = name
+      elseif drawer_name then
+        drawer = drawer_name:lower()
+      elseif not (line:match("^%s*#%+") or line:match("^%s*#%s") or line:match("^%s*#$") or line:match("^%*+%s")) then
+        shown[i] = true
+      end
+    end
+  end
+  return shown
+end
+
+--- What the page needs to find the cursor's line among its rendered text:
+--- `{ heading = true }` on an exported heading, else the words the line
+--- shows from the cursor on, `near = 0`. A line that shows none (blank, a
+--- drawer, a #+ line, an image) lends the words of the next shown line in
+--- its section (`near = 1`), or of the previous one at the section's end
+--- (`near = -1`). nil when the section shows no words at all.
+---@param lines string[]
+---@param headings integer[]
+---@param line integer 1-based
+---@param col integer 0-based byte column
+---@return { words: string[], near: integer }|{ heading: true }|nil
+function M.cursor_words(lines, headings, line, col)
+  local index = M.line_to_anchor(headings, line, #lines).index
+  if headings[index] == line then
+    return { heading = true }
+  end
+  local first, last = section(headings, index, #lines)
+  local shown = shown_lines(lines, first, last)
+  if shown[line] then
+    local words = shown_words(lines[line], col)
+    if #words > 0 then
+      return { words = words, near = 0 }
+    end
+  end
+  for _, step in ipairs({ 1, -1 }) do
+    local i = line + step
+    while i >= first and i <= last do
+      if shown[i] then
+        local words = shown_words(lines[i], 0)
+        if #words > 0 then
+          return { words = words, near = step }
+        end
+      end
+      i = i + step
+    end
+  end
+end
+
+--- The nearest line above `line` in its section that shows words on the
+--- page; the section's first line (its heading) when there is none.
+---@param lines string[]
+---@param headings integer[]
+---@param line integer 1-based
+---@return integer
+function M.text_line_before(lines, headings, line)
+  local index = M.line_to_anchor(headings, line, #lines).index
+  local first, last = section(headings, index, #lines)
+  local shown = shown_lines(lines, first, last)
+  for i = line - 1, first, -1 do
+    if shown[i] and #shown_words(lines[i], 0) > 0 then
+      return i
+    end
+  end
+  return first
+end
+
 return M

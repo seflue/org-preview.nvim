@@ -45,6 +45,7 @@ local state = {
   sync_sent = nil, -- last sync payload pushed, as JSON
   sync_quiet = nil, -- { win, line, top }: view the page already shows; no push while it stays
   page_lead = 0, -- vim.uv.now() until which the page leads: only forced pushes go out
+  lead_timer = nil, -- fires once the view rests after the page led
   recent_win = nil, -- window that last showed the previewed buffer in use
   headings = nil, -- { buf, tick, list }: exported headings of the previewed buffer
   reveal = nil, -- { buf, heading? }: scrolled to once that buffer is rendered next
@@ -108,6 +109,8 @@ end
 -- in the window, as a fraction (0 top, 1 bottom). With sync off the page is
 -- told so instead. Unless forced, an unchanged message is not sent again.
 -- With `marker_only` the page moves its marker and keeps its scroll position.
+local page_lead_ms = 500
+
 local function push_sync(force, win, marker_only)
   if not (state.buf and vim.api.nvim_buf_is_valid(state.buf) and server.running()) then
     return
@@ -124,6 +127,18 @@ local function push_sync(force, win, marker_only)
     -- cursor there in steps; sending those would pull the page and its
     -- marker away from where the reader put them.
     if not force and vim.uv.now() < state.page_lead then
+      -- A view that keeps moving, as an animation longer than the lead does,
+      -- keeps the page in the lead. Once it rests, the page gets the marker
+      -- only: a scroll then would pull it back from where the reader left it.
+      state.page_lead = vim.uv.now() + page_lead_ms
+      state.lead_timer = state.lead_timer or vim.uv.new_timer()
+      state.lead_timer:start(
+        page_lead_ms + 10,
+        0,
+        vim.schedule_wrap(function()
+          push_sync(false, win, true)
+        end)
+      )
       return
     end
     -- A view that only changed because the page scrolled or selected is
@@ -135,7 +150,8 @@ local function push_sync(force, win, marker_only)
       end
       state.sync_quiet = nil
     end
-    local anchor = sync.line_to_anchor(exported_headings(state.buf), line, vim.api.nvim_buf_line_count(state.buf))
+    local headings = exported_headings(state.buf)
+    local anchor = sync.line_to_anchor(headings, line, vim.api.nvim_buf_line_count(state.buf))
     local winline = vim.api.nvim_win_call(win, vim.fn.winline)
     payload = {
       on = true,
@@ -143,6 +159,14 @@ local function push_sync(force, win, marker_only)
       fraction = anchor.fraction,
       ratio = math.max(0, math.min((winline - 0.5) / vim.api.nvim_win_get_height(win), 1)),
     }
+    -- The page finds the line by its words; the fraction is its fallback.
+    if vim.bo[state.buf].filetype ~= "markdown" then
+      local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
+      local found = sync.cursor_words(lines, headings, line, vim.api.nvim_win_get_cursor(win)[2])
+      if found then
+        payload.heading, payload.words, payload.near = found.heading, found.words, found.near
+      end
+    end
     if marker_only then
       payload.scroll = false
     end
@@ -531,9 +555,15 @@ local function bottom_line(win, top)
   return math.max(top, line - 1)
 end
 
--- POST /scroll {index, fraction, ratio}: the page's viewport shows the anchor
--- at `ratio` of its height; the window gets that line at the same relative
--- height. The cursor stays unless it would leave the window (scrolloff).
+-- POST /scroll {index, fraction, ratio, text?, heading?, gap?}: the page's
+-- viewport shows the anchor at `ratio` of its height; the window gets that
+-- line at the same relative height. `text` is the words the page shows
+-- there: where they are found in the section, they name the line, and the
+-- row of the word within a wrapped line. `heading`: the section's heading is
+-- there. `gap` (0 to 1): no text is there, but an image or space, that far
+-- from the text above to the words of `text` below; the line is as far
+-- between their lines. The cursor stays unless it would leave the window
+-- (scrolloff).
 local function scroll(msg)
   local anchor = parse_anchor(msg)
   if not (anchor and finite(msg.ratio)) then
@@ -543,9 +573,22 @@ local function scroll(msg)
   if not win then
     return
   end
-  state.page_lead = vim.uv.now() + 500
+  state.page_lead = vim.uv.now() + page_lead_ms
   local count = vim.api.nvim_buf_line_count(state.buf)
-  local target = sync.anchor_to_line(exported_headings(state.buf), anchor, count)
+  local headings = exported_headings(state.buf)
+  local target, col
+  if msg.heading == true and headings[anchor.index] then
+    target = headings[anchor.index]
+  elseif type(msg.text) == "string" then
+    local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
+    target, col = sync.find_in_section(lines, headings, anchor, msg.text)
+    if target and finite(msg.gap) then
+      local above = sync.text_line_before(lines, headings, target)
+      target = math.floor(above + math.max(0, math.min(msg.gap, 1)) * (target - above) + 0.5)
+      col = nil
+    end
+  end
+  target = target or sync.anchor_to_line(headings, anchor, count)
   local height = vim.api.nvim_win_get_height(win)
   local row = math.min(math.floor(math.max(0, math.min(msg.ratio, 1)) * height), height - 1)
   -- Neovim shows the cursor first, so it has to be inside the new view.
@@ -556,12 +599,24 @@ local function scroll(msg)
   scrolloff = math.min(scrolloff, math.floor((height - 1) / 2))
   local before = vim.api.nvim_win_get_cursor(win)[1]
   local after = vim.api.nvim_win_call(win, function()
-    -- Wrapped lines take several rows; step up until `row` rows lie above.
-    local top, used = fold_start(target), 0
+    -- Wrapped lines take several rows; step up until `row` rows lie above
+    -- the word, counting the target's own rows before it.
+    local used = 0
+    if col and col > 0 and vim.fn.foldclosed(target) == -1 then
+      local vcol = vim.fn.virtcol({ target, col + 1 })
+      used = vim.api.nvim_win_text_height(win, { start_row = target - 1, end_row = target - 1, end_vcol = vcol }).all
+        - 1
+    end
+    local top = fold_start(target)
     while top > 1 do
       local above = fold_start(top - 1)
       local rows = vim.api.nvim_win_text_height(win, { start_row = above - 1, end_row = above - 1 }).all
       if used + rows > row then
+        -- The window starts at a line, so the word lands on `row` only
+        -- roughly: take the start that puts it nearer.
+        if used + rows - row < row - used then
+          top = above
+        end
         break
       end
       used = used + rows
@@ -608,7 +663,7 @@ local function select_text(msg)
   vim.api.nvim_set_current_win(win)
   vim.api.nvim_win_set_cursor(win, { line, col })
   vim.cmd("normal! zv")
-  state.page_lead = vim.uv.now() + 500
+  state.page_lead = vim.uv.now() + page_lead_ms
   state.sync_quiet = { win = win, line = vim.api.nvim_win_get_cursor(win)[1], top = view_top(win) }
 end
 
@@ -734,6 +789,9 @@ function M.stop()
   state.sync_win = nil
   state.sync_quiet = nil
   state.page_lead = 0
+  if state.lead_timer then
+    state.lead_timer:stop()
+  end
   state.recent_win = nil
   state.headings = nil
 end
