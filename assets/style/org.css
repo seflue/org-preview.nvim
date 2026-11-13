@@ -76,7 +76,7 @@ ul.task-list input[type="checkbox"]:disabled { opacity: 1; cursor: default; }
   border-radius: 4px;
   color: var(--fg-strong, var(--fg));
   background: var(--code-bg);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 :where(pre) {
   margin: 0 0 1.2rem;
@@ -88,12 +88,18 @@ ul.task-list input[type="checkbox"]:disabled { opacity: 1; cursor: default; }
   background: var(--surface);
 }
 :where(pre code) { font-size: inherit; padding: 0; background: none; color: inherit; }
-div.sourceCode { margin: 0 0 1.2rem; background: none; }
-div.sourceCode > pre { margin: 0; }
+/* The pre scrolls, not pandoc's div, so its background spans the scrolled
+   width. */
+div.sourceCode { margin: 0 0 1.2rem; background: none; overflow: visible; }
+div.sourceCode > pre { margin: 0; overflow-x: auto; }
 
 /* Tables */
 :where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.94em; }
 :where(th, td) { padding: 0.5em 1em 0.5em 0; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+/* Inline code in a cell stays on one line; the column widens instead, and
+   a table too wide for the page scrolls in its box. */
+:where(th, td) code { white-space: nowrap; }
+.org-preview-table { max-width: 100%; overflow-x: auto; }
 :where(thead th) { font-weight: 650; color: var(--fg-strong, var(--fg)); border-bottom: 1px solid var(--rule-strong); }
 
 .katex-display { margin: 1.2rem 0; overflow-x: auto; overflow-y: hidden; }

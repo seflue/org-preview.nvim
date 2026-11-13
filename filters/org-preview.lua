@@ -128,6 +128,12 @@ function CodeBlock(block)
   return tabs(doc:walk(snippet_filter).blocks, block)
 end
 
+-- A wide table scrolls in its box instead of overflowing the page; the
+-- table itself keeps its own width rules.
+function Table(tbl)
+  return pandoc.Div({ tbl }, { class = "org-preview-table" })
+end
+
 -- The org reader turns [[*Heading]] into an unlinked span around
 -- emphasised text; it becomes a plain link.
 function Span(span)

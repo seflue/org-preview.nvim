@@ -60,6 +60,11 @@ T["pandoc leaves math as TeX for KaTeX"] = function()
   eq(html:find('<span class="math display">%s*a=b%s*</span>') ~= nil, true)
 end
 
+T["pandoc wraps a table in a scroll box"] = function()
+  local html = pandoc({ "| a | b |", "|---+---|", "| 1 | 2 |" })
+  eq(html:find('<div class="org-preview-table"> <table>', 1, true) ~= nil, true)
+end
+
 T["pandoc uses typographic quotes and dashes"] = function()
   local html = pandoc({ '"quoted" -- dash' })
   eq(html:find("“quoted” – dash", 1, true) ~= nil, true)
