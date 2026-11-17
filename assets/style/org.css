@@ -341,8 +341,8 @@ code span:is(.op, .ot) { color: var(--fg); }
 @font-face { font-family: "IBM Plex Mono"; src: url("/vendor/fonts/ibm-plex-mono-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
 @font-face { font-family: "IBM Plex Sans"; src: url("/vendor/fonts/ibm-plex-sans-wght-italic.woff2") format("woff2"); font-weight: 100 700; font-style: italic; font-display: swap; }
 @font-face { font-family: "IBM Plex Sans"; src: url("/vendor/fonts/ibm-plex-sans-wght-normal.woff2") format("woff2"); font-weight: 100 700; font-style: normal; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/vendor/fonts/InterVariable-Italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/vendor/fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/vendor/fonts/inter-latin-wght-italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/vendor/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "Newsreader"; src: url("/vendor/fonts/newsreader-opsz-italic.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
 @font-face { font-family: "Newsreader"; src: url("/vendor/fonts/newsreader-opsz-normal.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
@@ -623,7 +623,7 @@ code span:is(.op, .ot) { color: var(--fg); }
    Headings:    700 (h1-h6); h1 1.875em, h2 1.5em, h3 1.25em, h4 1em, h5/h6 .8em
    Code size:   .8533em (12.8px); admonitions and tables .64rem (12.8px)
    Fonts: Inter and JetBrains Mono, both already vendored
-   (InterVariable*.woff2, jetbrains-mono-latin-wght-normal.woff2); the site
+   (inter-latin-wght-*.woff2, jetbrains-mono-latin-wght-normal.woff2); the site
    also loads JetBrains Mono italic, which we lack
    (@fontsource-variable/jetbrains-mono, wght-italic) if needed.
 

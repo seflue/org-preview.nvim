@@ -32,11 +32,11 @@ katex@0.18.9 dist/fonts/KaTeX_Size4-Regular.woff2 fonts/
 katex@0.18.9 dist/fonts/KaTeX_Typewriter-Regular.woff2 fonts/
 mermaid@12.0.0 dist/mermaid.min.js
 mermaid@12.0.0 LICENSE mermaid.LICENSE
-# Page fonts for the theme picker, all SIL OFL 1.1. Latin subsets from
-# Fontsource; Inter from its own npm release.
-inter-ui@4.1.1 variable/InterVariable.woff2 fonts/
-inter-ui@4.1.1 variable/InterVariable-Italic.woff2 fonts/
-inter-ui@4.1.1 LICENSE.txt fonts/inter.LICENSE
+# Page fonts for the theme picker, all SIL OFL 1.1, latin subsets from
+# Fontsource.
+@fontsource-variable/inter@5.3.0 files/inter-latin-wght-normal.woff2 fonts/
+@fontsource-variable/inter@5.3.0 files/inter-latin-wght-italic.woff2 fonts/
+@fontsource-variable/inter@5.3.0 LICENSE fonts/inter.LICENSE
 @fontsource-variable/source-serif-4@5.3.1 files/source-serif-4-latin-opsz-normal.woff2 fonts/source-serif-4-opsz-normal.woff2
 @fontsource-variable/source-serif-4@5.3.1 files/source-serif-4-latin-opsz-italic.woff2 fonts/source-serif-4-opsz-italic.woff2
 @fontsource-variable/source-serif-4@5.3.1 LICENSE fonts/source-serif-4.LICENSE
