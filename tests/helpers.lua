@@ -8,6 +8,17 @@ function H.new_child()
   return child
 end
 
+--- A port free right now, from the OS. Each test file takes its own, so
+--- test runs in parallel checkouts do not reach each other's server.
+---@return integer
+function H.free_port()
+  local tcp = assert(vim.uv.new_tcp())
+  assert(tcp:bind("127.0.0.1", 0))
+  local port = tcp:getsockname().port
+  tcp:close()
+  return port
+end
+
 function H.restart(child)
   child.restart(child_args)
 end

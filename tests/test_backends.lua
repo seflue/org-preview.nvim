@@ -2,7 +2,7 @@ local H = require("tests.helpers")
 local eq = MiniTest.expect.equality
 local backends = require("org-preview.backends")
 local child = H.new_child()
-local PORT = 5613
+local PORT = H.free_port()
 local URL = "http://127.0.0.1:" .. PORT .. "/"
 
 local T = MiniTest.new_set({

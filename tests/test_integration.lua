@@ -1,7 +1,7 @@
 local H = require("tests.helpers")
 local eq = MiniTest.expect.equality
 local child = H.new_child()
-local PORT = 5612
+local PORT = H.free_port()
 local URL = "http://127.0.0.1:" .. PORT .. "/"
 
 local T = MiniTest.new_set({
@@ -250,6 +250,16 @@ T[":OrgPreviewMermaidToggle switches the open page and later loads"] = function(
   eq(is_classic(page_mermaid()), true)
 end
 
+-- Starts the preview and waits for its first render. The render pushes the
+-- position once more, forced; a test that counts sync events must start
+-- after it, or a slow pandoc run lands that push among its own.
+local function start_preview()
+  child.cmd("OrgPreview")
+  vim.wait(5000, function()
+    return H.get(URL):find('<main id="org%-preview%-root">%s*<[^/]') ~= nil
+  end)
+end
+
 -- Collects the `sync` events of the page's event stream as they arrive.
 local function sync_stream()
   local chunks = {}
@@ -283,7 +293,7 @@ end
 
 T["moving the cursor pushes its anchor and screen height"] = function()
   set_sync_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   set_cursor(7)
   vim.wait(2000, function()
@@ -302,7 +312,7 @@ T["moving the cursor pushes the words of its line, or the heading"] = function()
   child.lua([[vim.api.nvim_buf_set_lines(0, 0, -1, false, {
     '* One', ':PROPERTIES:', ':ID: x', ':END:', 'Some *bold* words', '* Two',
   })]])
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   local function sync_fraction(line)
     return require("org-preview.sync").line_to_anchor({ 1, 6 }, line, 6).fraction
@@ -324,7 +334,7 @@ end
 
 T["a cursor that stays put pushes nothing more"] = function()
   set_sync_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   set_cursor(7)
   vim.wait(300)
@@ -337,7 +347,7 @@ end
 
 T["a page that connects later gets the position"] = function()
   set_sync_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   vim.wait(300)
   local events, proc = sync_stream()
   proc:kill()
@@ -347,7 +357,7 @@ end
 
 T["a render pushes the position again"] = function()
   set_sync_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   local n = #events()
   child.lua([[vim.api.nvim_buf_set_lines(0, 0, 0, false, { '* Edited' })]])
@@ -361,7 +371,7 @@ end
 
 T["toggle_sync switches the page's marker and the cursor pushes"] = function()
   set_sync_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   child.lua("require('org-preview').toggle_sync()")
   vim.wait(300)
@@ -379,7 +389,7 @@ end
 
 T["sync = false starts with the page's sync off"] = function()
   child.lua(([[require('org-preview').setup({ open = false, port = %d, sync = false })]]):format(PORT))
-  child.cmd("OrgPreview")
+  start_preview()
   vim.wait(300)
   local events, proc = sync_stream()
   proc:kill()
@@ -407,7 +417,7 @@ end
 
 T["scrolling the window without moving the cursor pushes its new screen height"] = function()
   set_long_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   set_cursor(30)
   vim.wait(300)
@@ -427,7 +437,7 @@ end
 
 T["a window scrolled from another one, as by a picker, pushes its position"] = function()
   set_long_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local win = child.api.nvim_get_current_win()
   local events, proc = sync_stream()
   child.cmd("split | enew")
@@ -534,7 +544,7 @@ end
 
 T["POST /scroll with an animated scroll does not scroll the page back"] = function()
   set_long_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   -- mini.animate turns the new view into steps; each step is a WinScrolled.
   child.lua([[
     require('mini.animate').setup({ scroll = { timing = require('mini.animate').gen_timing.linear({ duration = 200, unit = 'total' }) } })
@@ -567,7 +577,7 @@ end
 
 T["POST /scroll with an animation longer than the page's lead does not scroll the page back"] = function()
   set_long_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   child.lua([[
     require('mini.animate').setup({ scroll = { timing = require('mini.animate').gen_timing.linear({ duration = 1000, unit = 'total' }) } })
     _G.redraws = vim.uv.new_timer()
@@ -591,7 +601,7 @@ end
 
 T["POST /scroll does not push the cursor back to the page"] = function()
   set_long_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   child.cmd("set scrolloff=3")
   local events, proc = sync_stream()
   vim.wait(300)
@@ -656,7 +666,7 @@ end
 
 T["POST /select with an animated scroll leaves the page's marker where it put it"] = function()
   set_long_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   child.lua([[
     require('mini.animate').setup({ scroll = { timing = require('mini.animate').gen_timing.linear({ duration = 200, unit = 'total' }) } })
     _G.redraws = vim.uv.new_timer()
@@ -718,7 +728,7 @@ end
 
 T["POST /select does not push the cursor back to the page"] = function()
   set_markup_doc()
-  child.cmd("OrgPreview")
+  start_preview()
   local events, proc = sync_stream()
   vim.wait(300)
   local n = #events()

@@ -3,7 +3,7 @@
 local H = require("tests.helpers")
 local eq = MiniTest.expect.equality
 local child = H.new_child()
-local PORT = 5612
+local PORT = H.free_port()
 local URL = "http://127.0.0.1:" .. PORT
 
 local dir
