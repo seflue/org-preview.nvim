@@ -977,3 +977,12 @@ code span:is(.op, .ot) { color: var(--fg); }
 :root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) > .title > p::before { width: 18px; height: 18px; }
 :root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) > :last-child { margin-bottom: 2px; }
 :root[data-shape="mdbook"] :is(div.note, div.tip, div.important, div.warning, div.caution) :not(pre) > code { background: var(--code-bg); }
+
+/* A line the backend could not read, shown as plain text and marked; the
+   banner above the content links to it. */
+.org-preview-unparsed {
+  background: color-mix(in srgb, var(--caution) var(--tint), transparent);
+  border-bottom: 1px dashed var(--caution);
+}
+.org-preview-unparsed:target { outline: 2px solid var(--caution); outline-offset: 2px; }
+.org-preview-banner pre { white-space: pre-wrap; margin: 0 0 0.75rem; }

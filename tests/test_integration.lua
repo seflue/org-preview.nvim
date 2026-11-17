@@ -129,6 +129,45 @@ T["buffer edits re-render without saving"] = function()
   eq(body:find("<h1[^>]*>Edited heading") ~= nil, true)
 end
 
+--- Replace the buffer, re-render, and wait until the page holds want.
+local function render_lines(lines, want)
+  child.lua("vim.api.nvim_buf_set_lines(0, 0, -1, false, ...)", { lines })
+  child.cmd("doautocmd TextChanged")
+  local body
+  vim.wait(5000, function()
+    body = H.get(URL)
+    return body:find(want, 1, true) ~= nil
+  end)
+  return body
+end
+
+T["a line pandoc cannot read shows as text under a banner"] = function()
+  child.cmd("OrgPreview")
+  vim.wait(500)
+  local body = render_lines({ "* Kept heading", "- a \\{x\\} b", "- fine" }, "org-preview-banner")
+  eq(body:find('<a href="#org-preview-unparsed-2">Line 2</a>', 1, true) ~= nil, true)
+  eq(body:find('id="org-preview-unparsed-2"', 1, true) ~= nil, true)
+  eq(body:find("Kept heading", 1, true) ~= nil, true)
+  body = render_lines({ "* Kept heading", "- a {x} b", "- fine" }, "a {x} b")
+  eq(body:find("org-preview-banner", 1, true), nil)
+  eq(body:find("org-preview-unparsed", 1, true), nil)
+end
+
+T["a render that fails shows the error over the last good content"] = function()
+  child.lua([[
+    require('org-preview').setup({
+      open = false, port = ]] .. PORT .. [[, debounce_ms = 50,
+      backend = { cmd = { 'sh', '-c', 'in=$(cat); case $in in *BAD*) echo broken >&2; exit 3;; esac; printf %s "$in"' } },
+    })
+  ]])
+  child.cmd("OrgPreview")
+  vim.wait(500)
+  render_lines({ "good text" }, "good text")
+  local body = render_lines({ "good text", "BAD" }, "org-preview-banner")
+  eq(body:find("<li>Line 2: broken</li>", 1, true) ~= nil, true)
+  eq(body:find("good text", 1, true) ~= nil, true)
+end
+
 T["reloading the file from disk re-renders"] = function()
   local path = vim.fn.tempname() .. ".org"
   child.cmd("write " .. path)

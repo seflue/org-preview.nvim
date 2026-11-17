@@ -38,6 +38,86 @@ T["missing command is reported through the callback"] = function()
   eq(got[2]:find("cannot run org-preview-no-such-binary", 1, true) ~= nil, true)
 end
 
+-- Fails on any input holding BAD, with pandoc's kind of message; echoes
+-- the input otherwise.
+local strict = {
+  cmd = {
+    "sh",
+    "-c",
+    'in=$(cat); case $in in *BAD*) printf \'[WARNING] noise\\nError at "_chunk" (line 2, column 1):\\nunexpected end of input\\n\' >&2; exit 64;; esac; printf %s "$in"',
+  },
+}
+
+--- Run a backend synchronously; returns { html, err, problems }.
+local function run(backend, lines, alive)
+  local got
+  backends.run(backend, lines, function(...)
+    got = { ... }
+  end, nil, alive)
+  vim.wait(5000, function()
+    return got ~= nil
+  end)
+  return got
+end
+
+T["a failed render names the first line the backend cannot read"] = function()
+  local got = run(strict, { "fine", "fine", "a BAD line", "fine", "BAD again" })
+  eq(got[1], nil)
+  eq(got[3], { { line = 3, message = "unexpected end of input" } })
+end
+
+T["a failure that no line causes names no line"] = function()
+  local broken = { cmd = { "sh", "-c", "cat >/dev/null; echo 'no template' >&2; exit 1" } }
+  local got = run(broken, { "fine", "fine", "fine" })
+  eq(got[2]:find("no template", 1, true) ~= nil, true)
+  eq(got[3], nil)
+  got = run(broken, {})
+  eq(got[2]:find("no template", 1, true) ~= nil, true)
+  eq(got[3], nil)
+end
+
+T["a render gives up after defusing ten lines"] = function()
+  local fixable = vim.tbl_extend("force", strict, {
+    defuse = function()
+      return "fine"
+    end,
+  })
+  local lines = {}
+  for i = 1, 12 do
+    lines[i] = "BAD"
+  end
+  local got = run(fixable, lines)
+  eq(got[1], nil)
+  eq(#got[3], 10)
+end
+
+T["a render that succeeds reports no problems"] = function()
+  local got = run(strict, { "fine" })
+  eq(got[1], "fine")
+  eq(got[3], nil)
+end
+
+T["a cancelled search reports nothing"] = function()
+  local calls = 0
+  local got
+  backends.run(
+    strict,
+    { "BAD", "fine", "fine", "fine" },
+    function(...)
+      got = { ... }
+    end,
+    nil,
+    function()
+      calls = calls + 1
+      return calls == 1
+    end
+  )
+  vim.wait(500, function()
+    return got ~= nil
+  end)
+  eq(got, nil)
+end
+
 --- Run the builtin pandoc backend synchronously; returns html with
 --- pandoc's line wrapping folded to single spaces, and err.
 local function pandoc(lines, cwd, opts)
@@ -240,6 +320,61 @@ end
 T["pandoc keeps underscores in words of an org snippet"] = function()
   local html = pandoc({ "#+begin_src org", "move agenda_item_spec", "#+end_src" })
   eq(html:find("<p>move agenda_item_spec</p>", 1, true) ~= nil, true)
+end
+
+-- pandoc 3.11's org reader gives up on a bare \{ outside verbatim.
+local unreadable = "a \\{x\\} b"
+
+local function pandoc_run(lines)
+  if vim.fn.executable("pandoc") == 0 then
+    MiniTest.skip("pandoc not installed")
+  end
+  local got = run(backends.get("pandoc"), lines)
+  return got[1] and (got[1]:gsub("%s+", " ")), got[2], got[3]
+end
+
+T["pandoc renders a document around a line it cannot read"] = function()
+  local html, err, problems = pandoc_run({ "- Ort: x", "- Zitat: " .. unreadable, "- Problem: y" })
+  eq(err, nil)
+  eq(
+    vim.tbl_map(function(p)
+      return p.line
+    end, problems),
+    { 2 }
+  )
+  eq(html:find("<li>Ort: x</li>", 1, true) ~= nil, true)
+  eq(html:find('<li><span class="org-preview-unparsed" id="org-preview-unparsed-2">Zitat', 1, true) ~= nil, true)
+  eq(html:find("<li>Problem: y</li>", 1, true) ~= nil, true)
+end
+
+T["pandoc defuses every line it cannot read"] = function()
+  local _, _, problems = pandoc_run({ "* H", unreadable, "", "* G", "b " .. unreadable })
+  eq(
+    vim.tbl_map(function(p)
+      return p.line
+    end, problems),
+    { 2, 5 }
+  )
+end
+
+T["a defused line shows as text, markup and HTML included"] = function()
+  local html = pandoc_run({ unreadable .. " @@html:<script>x()</script>@@ *bold*" })
+  eq(html:find("<script>", 1, true), nil)
+  eq(html:find("<strong>", 1, true), nil)
+  eq(html:find("&#60;script&#62;", 1, true) ~= nil, true)
+end
+
+T["defusing keeps the line's place in headings and lists"] = function()
+  local org = backends.get("pandoc").defuse
+  local md = backends.get("pandoc", { filetype = "markdown" }).defuse
+  local span = '<span class="org-preview-unparsed" id="org-preview-unparsed-7">a&#42;</span>'
+  eq(org("** a*", 7), "** @@html:" .. span .. "@@")
+  eq(org("  - a*", 7), "  - @@html:" .. span .. "@@")
+  eq(org("1. a*", 7), "1. @@html:" .. span .. "@@")
+  -- A table row stays a row, with the line in one cell.
+  eq(org("  | a* |", 7), "  | @@html:" .. span .. "@@ |")
+  eq(md("## a*", 7), "## " .. span)
+  eq(md("> - a*", 7), "> - " .. span)
 end
 
 T["custom backends render org only"] = function()

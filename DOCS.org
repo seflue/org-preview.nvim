@@ -177,6 +177,16 @@
   buffer is read as GitHub markdown (=-f gfm=); other backends render Org
   only, so the preview does not follow markdown buffers with them.
 
+  When the backend fails on a document, the preview looks for the line it
+  breaks on by rendering shorter parts of the buffer. With the built-in
+  backend that line shows as plain text, marked, and the rest of the
+  document renders as usual; a banner above the content names the line
+  and links to it. Up to 10 lines are handled like this. With a =cmd=
+  backend of your own, or when that does not help, the banner shows the
+  error and the line, and the page keeps its last good content. The file
+  is never changed. The search costs a few extra backend runs, and only
+  while the document fails.
+
 * Links and following
 
   The preview follows Neovim. Entering another Org or markdown buffer

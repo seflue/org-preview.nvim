@@ -32,6 +32,19 @@ T["build links the plugin stylesheets before the configured ones"] = function()
   eq(katex < user and highlight < user and org < user, true)
 end
 
+T["banner links each defused line"] = function()
+  local html = page.banner({ { line = 79, message = "unexpected <end>" } })
+  eq(html:find('<div class="caution org-preview-banner" role="alert">', 1, true) ~= nil, true)
+  eq(html:find('<a href="#org-preview-unparsed-79">Line 79</a>: unexpected &lt;end&gt;', 1, true) ~= nil, true)
+end
+
+T["banner of a failed render shows the error, lines without links"] = function()
+  local html = page.banner({ { line = 3, message = "m" } }, "pandoc exited 64: <x>")
+  eq(html:find("<li>Line 3: m</li>", 1, true) ~= nil, true)
+  eq(html:find("<pre>pandoc exited 64: &lt;x&gt;</pre>", 1, true) ~= nil, true)
+  eq(html:find("<a ", 1, true), nil)
+end
+
 T["build loads KaTeX for math rendering"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "" })
   eq(html:find('<script src="/vendor/katex.min.js"></script>', 1, true) ~= nil, true)

@@ -65,9 +65,9 @@ flowchart TB
 | File                          | Responsibility                                                                                                                                                                                  |
 |-------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | =plugin/org-preview.lua=      | Defines =:OrgPreview=, =:OrgPreviewToggle=, =:OrgPreviewStop=, =:OrgPreviewMermaidToggle=, =:OrgPreviewFollowToggle= and =:OrgPreviewSyncToggle=. Each command requires =org-preview= lazily, so startup loads nothing else.                                                     |
-| =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment, generation counter, timer, two augroups, port, Mermaid style, follow and sync switches, pending reveal, sync echo guard). Registers the autocmds, debounces, runs renders, follows the active buffer, pushes the cursor position, routes HTTP paths and handles the page's messages =open=, =jump=, =scroll= and =select=. |
-| =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
-| =lua/org-preview/page.lua=    | =build()= assembles the full page: stylesheets, the Mermaid style on =<body>=, =<main>=, the overlay =<dialog>= and the client script, which also sends link clicks and Back/Forward to Neovim. =fragment()= makes checkboxes read-only. |
+| =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment and last rendered content, generation counter, timer, two augroups, port, Mermaid style, follow and sync switches, pending reveal, sync echo guard). Registers the autocmds, debounces, runs renders, follows the active buffer, pushes the cursor position, routes HTTP paths and handles the page's messages =open=, =jump=, =scroll= and =select=. |
+| =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function, optionally =defuse=. When =cmd= fails, =run()= finds the breaking line and defuses it. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
+| =lua/org-preview/page.lua=    | =build()= assembles the full page: stylesheets, the Mermaid style on =<body>=, =<main>=, the overlay =<dialog>= and the client script, which also sends link clicks and Back/Forward to Neovim. =fragment()= makes checkboxes read-only. =banner()= is the notice above the content when lines were defused or the render failed. |
 | =lua/org-preview/server.lua=  | HTTP server on =vim.uv=. Checks the Host header, answers =/favicon.ico= and =/events= itself, and passes every other GET to the handler that =init.lua= injects. Checks each =POST /<type>= and calls the message handler for that type. Broadcasts SSE messages, plain or named. |
 | =lua/org-preview/links.lua=   | The allowlist of link targets (=parse()=), the search inside a file (=find()=), heading titles, and the check that a file link stays below the project root. Only reads, runs nothing. |
 | =lua/org-preview/sync.lua=    | Pure functions for scroll sync: which headings pandoc exports, a line's anchor and back, and the tolerant search for selected text in a section. Reads lines, touches no buffer or window. |
@@ -122,8 +122,17 @@ Source blocks keep their text verbatim, so =org+smart= does not touch
 diagram code. A markdown buffer is read with =-f gfm= instead; everything
 else stays the same, the filter included.
 
-A failed run (non-zero exit, or =vim.system= unable to spawn) reaches
-=render()= as an error string. The page keeps its last good content, and
+A run that fails on the document is searched before it reaches
+=render()=: =run()= renders ever shorter prefixes of the buffer until it
+finds the line the backend breaks on, the last line of the shortest
+failing prefix. A backend with a =defuse= function (pandoc, for Org and
+markdown) rewrites that line as escaped text in a marked span, keeping
+its heading, list or table marker and the line count, and renders again,
+up to 10 lines. =render()= gets the HTML with the list of defused lines,
+and the page shows a banner linking to each. Line 1 counts only if the
+empty document renders, so a missing template blames no line. A run that
+still fails (or cannot spawn) reaches =render()= as an error string: the
+page keeps its last good content under a banner with the error, and
 Neovim shows each distinct error once instead of on every keystroke.
 
 =server.push()= JSON-encodes the payload so multi-line HTML fits into one

@@ -563,6 +563,36 @@ function M.fragment(html)
   )
 end
 
+--- The notice above the content when the backend could not read the
+--- document. Without err the page shows the document with the problem
+--- lines defused, and each entry links to its line. With err the render
+--- failed and the page keeps its last good content, so there is no line to
+--- link to. Callout markup, so every theme styles it; no heading, since
+--- the scroll sync maps headings to lines.
+---@param problems { line: integer, message: string }[]|nil
+---@param err string|nil
+---@return string
+function M.banner(problems, err)
+  problems = problems or {}
+  local items = {}
+  for _, p in ipairs(problems) do
+    local label = ("Line %d"):format(p.line)
+    if not err then
+      label = ('<a href="#org-preview-unparsed-%d">%s</a>'):format(p.line, label)
+    end
+    items[#items + 1] = ("<li>%s: %s</li>"):format(label, M.escape(p.message))
+  end
+  local title = err and "The preview could not render this document."
+    or "The preview could not read these lines and shows them as plain text."
+  return table.concat({
+    '<div class="caution org-preview-banner" role="alert">',
+    '<div class="title"><p>' .. title .. "</p></div>",
+    #items > 0 and "<ul>" .. table.concat(items) .. "</ul>" or "",
+    err and "<pre>" .. M.escape(err) .. "</pre>" or "",
+    "</div>",
+  })
+end
+
 function M.escape(s)
   return (s:gsub('[<>&"]', { ["<"] = "&lt;", [">"] = "&gt;", ["&"] = "&amp;", ['"'] = "&quot;" }))
 end

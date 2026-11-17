@@ -31,9 +31,10 @@ local state = {
   buf = nil,
   backend = nil,
   fragment = "",
+  content = "", -- the last rendered document, without the banner
   images = {},
   generation = 0,
-  last_err = nil,
+  last_report = nil, -- the error or problems last notified, so each is notified once
   timer = nil,
   augroup = nil,
   buf_augroup = nil, -- autocmds on the previewed buffer; replaced on follow
@@ -250,23 +251,40 @@ local function render()
   local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
   local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(state.buf))
   local cwd = vim.fn.isdirectory(dir) == 1 and dir or nil
-  backends.run(state.backend, lines, function(html, err)
-    -- Renders are async and may finish out of order; only the newest may
-    -- publish, and none after :OrgPreviewStop.
-    if generation ~= state.generation or not server.running() then
+  -- Renders are async and may finish out of order; only the newest may
+  -- publish, and none after :OrgPreviewStop.
+  local function current()
+    return generation == state.generation and server.running()
+  end
+  backends.run(state.backend, lines, function(html, err, problems)
+    if not current() then
       return
     end
-    if not html then
-      -- Report each distinct failure once, not on every debounce tick.
-      if err ~= state.last_err then
-        state.last_err = err
-        vim.notify("org-preview: " .. err, vim.log.levels.ERROR)
+    local report = err
+    if not err and problems then
+      report = table.concat(
+        vim.tbl_map(function(p)
+          return ("line %d shows as plain text: %s"):format(p.line, p.message)
+        end, problems),
+        "\n"
+      )
+    end
+    -- Report each distinct failure once, not on every debounce tick.
+    if report ~= state.last_report then
+      state.last_report = report
+      if report then
+        vim.notify("org-preview: " .. report, err and vim.log.levels.ERROR or vim.log.levels.WARN)
       end
+    end
+    if html then
+      state.content, state.images = asset.rewrite(page.fragment(html), dir)
+    end
+    -- A failed render keeps the last good content under the error.
+    state.fragment = (report and page.banner(problems, err) or "") .. state.content
+    server.push(state.fragment)
+    if not html then
       return
     end
-    state.last_err = nil
-    state.fragment, state.images = asset.rewrite(page.fragment(html), dir)
-    server.push(state.fragment)
     -- After the content, so the page finds the heading in it. Not
     -- replayed: a page loaded later starts at the top.
     if state.reveal and state.reveal.buf == buf then
@@ -275,7 +293,7 @@ local function render()
     end
     -- New content shifts what the cursor's anchor points at.
     push_sync(true)
-  end, cwd)
+  end, cwd, current)
 end
 
 local function schedule_render()
@@ -725,6 +743,7 @@ function M.start()
   end
 
   state.fragment = ""
+  state.content = ""
   state.images = {}
   state.augroup = vim.api.nvim_create_augroup("org-preview", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", {
@@ -809,8 +828,9 @@ function M.stop()
   state.buf = nil
   state.backend = nil
   state.fragment = ""
+  state.content = ""
   state.images = {}
-  state.last_err = nil
+  state.last_report = nil
   state.reveal = nil
   state.sync_sent = nil
   state.sync_win = nil
