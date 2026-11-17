@@ -366,17 +366,33 @@ code span:is(.op, .ot) { color: var(--fg); }
 }
 /* Pills keep their own (sans) family, whatever the text font. */
 .todo, .done, .priority, .tag { font-family: var(--font-pill); }
-#play { position: fixed; left: 0.75rem; bottom: 0.75rem; z-index: 50; font: 13px/1.35 system-ui, sans-serif;
+/* Theme picker: a corner box, or the foot of the TOC sidebar when that is
+   shown. It opens upwards, over the TOC. */
+#org-preview-theme {
+  position: fixed; right: 0.75rem; bottom: 0.75rem; z-index: 50;
+  max-height: calc(100vh - 1.5rem); max-width: calc(100vw - 1.5rem); overflow-y: auto; box-sizing: border-box;
+  font: 0.8rem/1.35 var(--font-ui, system-ui), sans-serif;
   color: var(--fg); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
-#play summary { padding: 0.4rem 0.7rem; cursor: pointer; font-weight: 600; }
-#play .rows { display: grid; grid-template-columns: auto 13rem; gap: 0.35rem 0.6rem; align-items: center; padding: 0.2rem 0.7rem 0.7rem; }
-#play select, #play input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px; }
-#play output { font-variant-numeric: tabular-nums; }
-#play .advanced { border-top: 1px solid var(--rule); }
-#play .advanced summary { font-weight: 500; color: var(--muted); }
-#play label.changed::after { content: " \2022"; color: var(--accent); }
-#play button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.15rem 0.5rem; cursor: pointer; }
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+@media (min-width: 60rem) {
+  body.org-preview-toc-sidebar:has(#TOC) #TOC { padding-bottom: 4rem; }
+  body.org-preview-toc-sidebar:has(#TOC) #org-preview-theme {
+    right: 0; bottom: 0; width: var(--toc-width); max-width: none;
+    border: 0; border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); border-radius: 0;
+    box-shadow: none; background: var(--bg);
+  }
+}
+#org-preview-theme summary { padding: 0.55rem 1.25rem; cursor: pointer; font-weight: 600; color: var(--fg-soft); }
+#org-preview-theme .rows { display: grid; grid-template-columns: auto minmax(0, 13rem); gap: 0.35rem 0.6rem; align-items: center; padding: 0.2rem 1.25rem 0.8rem; }
+#org-preview-theme :is(select, input) { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px; }
+#org-preview-theme .rows > span { display: flex; align-items: center; gap: 0.4rem; }
+#org-preview-theme input[type="range"] { flex: 1; min-width: 0; }
+#org-preview-theme output { font-variant-numeric: tabular-nums; }
+#org-preview-theme .advanced { border-top: 1px solid var(--rule); }
+#org-preview-theme .advanced summary { font-weight: 500; color: var(--muted); }
+#org-preview-theme label.changed::after { content: " \2022"; color: var(--accent); }
+#org-preview-theme button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.15rem 0.5rem; cursor: pointer; }
 
 /* Scheme: data-scheme on <html> forces light or dark; without it the
    system decides. */
@@ -456,44 +472,6 @@ code span:is(.op, .ot) { color: var(--fg); }
     --note: #2fafff; --tip: #44bc44; --important: #b6a0ff; --warning: #fec43f; --caution: #ff5f59;
     --syn-keyword: #b6a0ff; --syn-string: #79a8ff; --syn-comment: #989898; --syn-function: #feacd0;
     --syn-constant: #00d3d0; --syn-type: #6ae4b9; --syn-variable: #00d3d0;
-  }
-}
-
-/* Selenized light / dark (Jan Warchoł), sRGB values from the-values.md.
-   Syntax mapping as in Solarized. */
-:root[data-palette="selenized"] {
-  --bg: #fbf3db; --surface: #ece3cc; --sidebar-bg: #ece3cc;
-  --fg: #53676d; --fg-strong: #3a4d53; --fg-soft: #53676d; --muted: #909995;
-  --rule: #ece3cc; --rule-strong: #d5cdb6;
-  --accent: #0072d4; --link: #0072d4;
-  --code-bg: #ece3cc; --code-fg: #3a4d53; --tag-bg: #ece3cc;
-  --todo: #d2212d; --active: #c25d1e; --done: #489100;
-  --note: #0072d4; --tip: #489100; --important: #8762c6; --warning: #ad8900; --caution: #d2212d;
-  --syn-keyword: #489100; --syn-string: #009c8f; --syn-comment: #909995; --syn-function: #0072d4;
-  --syn-constant: #8762c6; --syn-type: #ad8900; --syn-variable: #0072d4;
-}
-:root[data-palette="selenized"][data-scheme="dark"] {
-    --bg: #103c48; --surface: #184956; --sidebar-bg: #184956;
-    --fg: #adbcbc; --fg-strong: #cad8d9; --fg-soft: #adbcbc; --muted: #72898f;
-    --rule: #184956; --rule-strong: #2d5b69;
-    --accent: #4695f7; --link: #4695f7;
-    --code-bg: #184956; --code-fg: #cad8d9; --tag-bg: #184956;
-    --todo: #fa5750; --active: #ed8649; --done: #75b938;
-    --note: #4695f7; --tip: #75b938; --important: #af88eb; --warning: #dbb32d; --caution: #fa5750;
-    --syn-keyword: #75b938; --syn-string: #41c7b9; --syn-comment: #72898f; --syn-function: #4695f7;
-    --syn-constant: #af88eb; --syn-type: #dbb32d; --syn-variable: #4695f7;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-palette="selenized"]:not([data-scheme="light"]) {
-    --bg: #103c48; --surface: #184956; --sidebar-bg: #184956;
-    --fg: #adbcbc; --fg-strong: #cad8d9; --fg-soft: #adbcbc; --muted: #72898f;
-    --rule: #184956; --rule-strong: #2d5b69;
-    --accent: #4695f7; --link: #4695f7;
-    --code-bg: #184956; --code-fg: #cad8d9; --tag-bg: #184956;
-    --todo: #fa5750; --active: #ed8649; --done: #75b938;
-    --note: #4695f7; --tip: #75b938; --important: #af88eb; --warning: #dbb32d; --caution: #fa5750;
-    --syn-keyword: #75b938; --syn-string: #41c7b9; --syn-comment: #72898f; --syn-function: #4695f7;
-    --syn-constant: #af88eb; --syn-type: #dbb32d; --syn-variable: #4695f7;
   }
 }
 

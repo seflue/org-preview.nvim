@@ -17,6 +17,7 @@ M.defaults = {
   open = true, -- open the browser via vim.ui.open when the server starts
   csl = nil, -- citation style file for the pandoc backend; nil = Chicago author-date
   mermaid_style = "classic", -- "classic" (dagre, classic look) or "modern" (ELK layout, neo look)
+  theme = "VitePress", -- the page's look until the reader picks another one in the sidebar
   follow = true, -- the preview follows the active org or markdown buffer
   sync = true, -- cursor and scroll position are shared between Neovim and the page
   -- on_navigate(bufnr, filetype) runs before the preview follows a buffer;
@@ -218,6 +219,13 @@ function M.setup(opts)
     )
     M.opts.mermaid_style = M.defaults.mermaid_style
   end
+  if not vim.list_contains(page.themes, M.opts.theme) then
+    vim.notify(
+      ("org-preview: unknown theme %q, using %q"):format(tostring(M.opts.theme), M.defaults.theme),
+      vim.log.levels.ERROR
+    )
+    M.opts.theme = M.defaults.theme
+  end
   state.mermaid_style = nil
   state.follow = nil
   state.sync = nil
@@ -305,8 +313,13 @@ end
 
 local function handle(path)
   if path == "/" then
-    local html =
-      page.build({ title = title(), css = M.opts.css, fragment = state.fragment, mermaid_style = mermaid_style() })
+    local html = page.build({
+      title = title(),
+      css = M.opts.css,
+      fragment = state.fragment,
+      mermaid_style = mermaid_style(),
+      theme = M.opts.theme,
+    })
     return html, nil, nil, { ["Content-Security-Policy"] = page.csp }
   end
   local dir, name = path:match("^/(%a+)/(.+)$")

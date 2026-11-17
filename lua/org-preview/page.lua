@@ -23,7 +23,7 @@ local client_script = [[
 <script src="/vendor/morphdom.min.js"></script>
 <script src="/vendor/katex.min.js"></script>
 <script src="/vendor/mermaid.min.js"></script>
-<script src="/vendor/play.js"></script>
+<script src="/vendor/theme.js"></script>
 <script>
 const main = document.getElementById('org-preview-root');
 const SRC = 'data-org-preview-src';
@@ -500,6 +500,19 @@ local overlay = [[
 <div class="org-preview-overlay-stage"></div>
 </dialog>]]
 
+-- Values for the theme option: the presets of the theme picker
+-- (assets/vendor/theme.js), which a reader can switch on the page.
+M.themes = {
+  "VitePress",
+  "Zensical",
+  "Starlight",
+  "mdBook",
+  "Flexoki serif",
+  "Flexoki sans",
+  "Modus serif",
+  "Modus sans",
+}
+
 -- Values for the mermaid_style option: the layout and look they set in
 -- mermaid's config. modern sets nothing and keeps mermaid 12's defaults,
 -- ELK layout and neo look.
@@ -508,7 +521,7 @@ M.mermaid_styles = {
   classic = { layout = "dagre", look = "classic" },
 }
 
----@param opts { title: string, css: string[], fragment: string, mermaid_style?: string }
+---@param opts { title: string, css: string[], fragment: string, mermaid_style?: string, theme?: string }
 ---@return string html
 function M.build(opts)
   local links = {}
@@ -521,7 +534,8 @@ function M.build(opts)
     "<title>" .. M.escape(opts.title) .. "</title>",
     table.concat(links, "\n"),
     "</head>",
-    ('<body class="org-preview-toc-sidebar" data-org-preview-mermaid="%s">'):format(
+    ('<body class="org-preview-toc-sidebar" data-org-preview-theme="%s" data-org-preview-mermaid="%s">'):format(
+      M.escape(opts.theme or M.themes[1]),
       M.escape(vim.json.encode(M.mermaid_styles[opts.mermaid_style or "classic"]))
     ),
     '<main id="org-preview-root">',

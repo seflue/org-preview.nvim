@@ -56,6 +56,12 @@ T["build hands the mermaid style to the client"] = function()
   eq(modern:find(' data-org-preview-mermaid="{}">', 1, true) ~= nil, true)
 end
 
+T["build hands the default theme to the theme picker"] = function()
+  local html = page.build({ title = "t", css = {}, fragment = "", theme = "Zensical" })
+  eq(html:find(' data-org-preview-theme="Zensical" ', 1, true) ~= nil, true)
+  eq(html:find('<script src="/vendor/theme.js"></script>', 1, true) ~= nil, true)
+end
+
 T["client switches the mermaid style on a mermaid event"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "", mermaid_style = "modern" })
   eq(html:find("es.addEventListener('mermaid'", 1, true) ~= nil, true)

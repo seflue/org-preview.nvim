@@ -176,6 +176,33 @@ local function is_classic(attr)
   return attr == CLASSIC_ATTR or attr == CLASSIC_ATTR_ALT
 end
 
+local function page_theme()
+  return H.get(URL):match(' data%-org%-preview%-theme="([^"]*)"')
+end
+
+T["theme defaults to VitePress"] = function()
+  child.cmd("OrgPreview")
+  eq(page_theme(), "VitePress")
+end
+
+T["theme option sets the page's default theme"] = function()
+  child.lua(([[require('org-preview').setup({ open = false, port = %d, theme = 'Modus sans' })]]):format(PORT))
+  child.cmd("OrgPreview")
+  eq(page_theme(), "Modus sans")
+end
+
+T["unknown theme is reported and falls back to VitePress"] = function()
+  child.lua(([[
+    _G.errors = {}
+    vim.notify = function(msg, level) if level == vim.log.levels.ERROR then table.insert(errors, msg) end end
+    require('org-preview').setup({ open = false, port = %d, theme = 'Selenized' })
+  ]]):format(PORT))
+  child.cmd("OrgPreview")
+  eq(#child.lua_get("errors"), 1)
+  eq(child.lua_get("errors[1]"):find("theme", 1, true) ~= nil, true)
+  eq(page_theme(), "VitePress")
+end
+
 T["mermaid_style defaults to classic"] = function()
   child.cmd("OrgPreview")
   eq(is_classic(page_mermaid()), true)

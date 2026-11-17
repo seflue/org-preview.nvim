@@ -1,7 +1,9 @@
-// Playground theme picker. A theme is a preset: palette, shape (how
-// callouts, code and headings are drawn) and fonts. Advanced settings
-// override single values of the preset until reset. The choice lives in
-// localStorage, so a reload (scheme switch) keeps it.
+// Theme picker at the foot of the TOC sidebar. A theme is a preset: palette,
+// shape (how callouts, code and headings are drawn) and fonts. Advanced
+// settings override single values of the preset until reset. The page
+// starts with the theme option's preset (data-org-preview-theme on <body>);
+// a reader's choice lives in localStorage, so a reload (scheme switch)
+// keeps it.
 (() => {
   const serif = ", Georgia, serif", sans = ", system-ui, sans-serif", mono = ", ui-monospace, monospace";
   const text = {
@@ -35,7 +37,7 @@
     "Starlight": { palette: "Starlight", shape: "starlight", text: "System sans", head: same, pill: same, code: "System mono", size: 16, leading: 1.75, weight: 600 },
     "mdBook": { palette: "mdBook", shape: "mdbook", text: "Open Sans", head: same, pill: same, code: "Source Code Pro", size: 16, leading: 1.45, weight: 700 },
   };
-  const palettes = ["Flexoki", "Modus", "Selenized", "VitePress", "Zensical", "Starlight", "mdBook"];
+  const palettes = ["Flexoki", "Modus", "VitePress", "Zensical", "Starlight", "mdBook"];
   const shapes = ["default", "vitepress", "zensical", "starlight", "mdbook"];
   const fonts = Object.keys(text);
   const advanced = [
@@ -51,8 +53,8 @@
   ];
   const root = document.documentElement;
   let state = {};
-  try { state = JSON.parse(localStorage.getItem("play") || "{}"); } catch (e) {}
-  if (!presets[state.preset]) state = { preset: "Flexoki serif", scheme: "System", adv: {} };
+  try { state = JSON.parse(localStorage.getItem("org-preview-theme") || "{}"); } catch (e) {}
+  if (!presets[state.preset]) state = { preset: document.body.dataset.orgPreviewTheme, scheme: "System", adv: {} };
   state.adv = state.adv || {};
   const value = () => ({ ...presets[state.preset], ...state.adv });
 
@@ -70,7 +72,7 @@
     set("--base-size", (v.size / 16) * 100 + "%");
     set("--leading", v.leading);
     set("--head-weight", v.weight);
-    try { localStorage.setItem("play", JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem("org-preview-theme", JSON.stringify(state)); } catch (e) {}
   }
 
   const el = (tag, props, ...kids) => {
@@ -85,7 +87,7 @@
     return s;
   };
 
-  const box = el("details", { id: "play" }, el("summary", { textContent: "Theme" }));
+  const box = el("details", { id: "org-preview-theme" }, el("summary", { textContent: "Theme" }));
   const main = el("div", { className: "rows" });
   main.append(
     el("label", { textContent: "Theme" }),
@@ -121,6 +123,6 @@
   function sync() { for (const f of syncs) f(); }
   sync();
   apply();
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => document.body.append(box));
-  else document.body.append(box);
+  // Outside <main>, so morphdom keeps it.
+  document.body.append(box);
 })();
