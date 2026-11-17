@@ -17,6 +17,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Org look: a bundled stylesheet for TODO/DONE, priorities, tags and
   special blocks as callouts; code highlighting follows the light/dark
   setting.
+- Eight themes: VitePress, Zensical, Starlight, mdBook, and Flexoki and
+  Modus each with serif or sans text. A picker at the foot of the contents
+  sidebar switches the theme and light/dark, and under "Advanced" single
+  values such as fonts, size and line height; the browser remembers the
+  choice. The `theme` option sets the theme a page starts with
+  (`"VitePress"` by default). The fonts are bundled with their licences
+  (SIL OFL 1.1).
+- Wide tables and code blocks scroll sideways within the page; code in a
+  table cell stays on one line.
 - Math renders with KaTeX 0.18.9 (bundled). Rendered math survives live
   updates and re-renders only when its source changes.
 - `#+begin_src mermaid` blocks render as diagrams with Mermaid 12.0.0
@@ -39,7 +48,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to `.md`), `::*Heading`, `::#custom-id`, `::42` and `::text` searches,
   `[[*Heading]]`, and `id:` links through nvim-orgmode. The page scrolls
   to a heading the link led to. Browser Back and Forward are `C-o` and
-  `C-i` in Neovim. Other link types such as `shell:` are refused.
+  `C-i` in Neovim. Other link types such as `shell:` are refused, and so
+  are links to binary files such as PDFs; a refusal shows as one line in
+  Neovim.
 - The preview follows the active Org or markdown buffer; markdown is read
   as GitHub markdown. `follow` option and `:OrgPreviewFollowToggle` turn
   it off; an `on_navigate(bufnr, filetype)` hook can take a buffer over.
@@ -57,6 +68,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The `css` option is empty by default: the bundled themes replace
+  water.css. Set `css` to keep a stylesheet on top of them.
 - Live updates patch the changed nodes with morphdom instead of replacing
   `<body>`; morphdom 2.7.8 is bundled and served from `/vendor/`.
 - The pandoc backend reads Org with `#+OPTIONS: ^:{}`: `file_name` stays as
