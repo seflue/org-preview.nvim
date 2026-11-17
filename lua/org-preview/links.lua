@@ -170,6 +170,16 @@ function M.resolve_path(path, from)
   if not stat or stat.type ~= "file" then
     return nil, "not a file: " .. path
   end
+  -- Binary files (PDF, images) would open as a garbled buffer that the
+  -- preview then follows. A NUL byte early on marks them, as for git.
+  local f = io.open(real, "rb")
+  local head = f and f:read(8000) or ""
+  if f then
+    f:close()
+  end
+  if head:find("\0", 1, true) then
+    return nil, "not a text file: " .. path
+  end
   return real
 end
 

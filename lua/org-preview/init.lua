@@ -459,8 +459,22 @@ local function show_buffer(win, buf)
   end)
 end
 
+-- A message wider than the command line stops Neovim at its "Press ENTER"
+-- prompt, and every later click from the page waits for that key. So the
+-- message is one line that fits, shown after the page has its answer.
 local function refuse(status, err)
-  vim.notify("org-preview: " .. err, vim.log.levels.WARN)
+  vim.schedule(function()
+    local msg = ("org-preview: " .. err):gsub("%s+", " ")
+    local room = math.max(vim.v.echospace, 1)
+    if vim.fn.strdisplaywidth(msg) > room then
+      msg = vim.fn.strcharpart(msg, 0, room - 1)
+      while vim.fn.strdisplaywidth(msg) > room - 1 do
+        msg = vim.fn.strcharpart(msg, 0, vim.fn.strchars(msg) - 1)
+      end
+      msg = msg .. "…"
+    end
+    vim.notify(msg, vim.log.levels.WARN)
+  end)
   return status, err
 end
 

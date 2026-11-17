@@ -128,6 +128,15 @@ T["refused and unresolved links leave Neovim where it was"] = function()
   eq(notes[6]:find("nvim-orgmode", 1, true) ~= nil, true)
 end
 
+T["a refusal fits the command line, so no Press ENTER prompt holds clicks back"] = function()
+  child.o.columns = 30
+  local _, code = open("file:a-missing-file-whose-name-is-much-longer-than-the-command-line.org")
+  eq(code, 404)
+  local note = child.lua_get("_G.notes[1]")
+  eq(vim.fn.strdisplaywidth(note) <= child.lua_get("vim.v.echospace"), true)
+  eq(note:find("\n", 1, true), nil)
+end
+
 T["an id link opens what nvim-orgmode finds for it"] = function()
   child.lua(([[
     package.loaded.orgmode = { files = {

@@ -137,6 +137,25 @@ T["resolve_path"]["refuses paths outside the project root, also through symlinks
   vim.fn.delete(root, "rf")
 end
 
+T["resolve_path"]["refuses binary files, so a PDF does not open as a buffer"] = function()
+  local from = tree()
+  local f = assert(io.open(root .. "/proj/doc.pdf", "wb"))
+  f:write("%PDF-1.7\n\0\0\1stream")
+  f:close()
+  local path, err = links.resolve_path("../doc.pdf", from)
+  eq({ path, err }, { nil, "not a text file: ../doc.pdf" })
+  vim.fn.delete(root, "rf")
+end
+
+T["resolve_path"]["opens text files of any type"] = function()
+  local from = tree()
+  vim.fn.writefile({ "return {}" }, root .. "/proj/init.lua")
+  vim.fn.writefile({}, root .. "/proj/empty.txt")
+  eq(links.resolve_path("../init.lua", from), root .. "/proj/init.lua")
+  eq(links.resolve_path("../empty.txt", from), root .. "/proj/empty.txt")
+  vim.fn.delete(root, "rf")
+end
+
 T["resolve_path"]["refuses missing files, directories and unnamed buffers"] = function()
   local from = tree()
   eq(links.resolve_path("missing.org", from), nil)
