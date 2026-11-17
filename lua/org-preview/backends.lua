@@ -5,21 +5,56 @@
 -- Backend shape:
 --   cmd    string[]  command reading org from stdin, writing HTML to stdout
 --   render function(lines, cb)  optional; overrides cmd for non-CLI backends
---   defuse function(line, n)  optional; the line rewritten as plain text,
---          for a line cmd cannot read (see run)
+--   defuse function(line, n, problem)  optional; the line rewritten as plain
+--          text, for a line cmd cannot read (see run); problem as in run
 local M = {}
 
 local plugin_root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))))
 
---- A line the backend cannot read, as an HTML span showing it as text.
---- Every ASCII punctuation mark becomes a numeric entity, so neither the
---- reader nor the page finds markup, HTML or an end of the snippet in it.
-local function unparsed(text, line)
-  return ('<span class="org-preview-unparsed" id="org-preview-unparsed-%d">%s</span>'):format(
+--- Every ASCII punctuation mark as a numeric entity, so neither the reader
+--- nor the page finds markup, HTML or an end of the snippet in s.
+local function entities(s)
+  return (s:gsub("%p", function(c)
+    return ("&#%d;"):format(c:byte())
+  end))
+end
+
+--- The source line with the character at column (1-based, counted in
+--- characters) marked, or unmarked when column is unknown or past the end.
+local function marked(source, column)
+  local from = column and vim.fn.byteidx(source, column - 1) or -1
+  local to = column and vim.fn.byteidx(source, column) or -1
+  if from < 0 or to <= from then
+    return entities(source)
+  end
+  return entities(source:sub(1, from))
+    .. "<mark>"
+    .. entities(source:sub(from + 1, to))
+    .. "</mark>"
+    .. entities(source:sub(to + 1))
+end
+
+--- A line the backend cannot read, as an HTML span showing text as plain
+--- text. With problem it carries a tooltip: the line and column, the
+--- reason, and the whole source line with that column marked.
+local function unparsed(text, line, problem, source)
+  local tip, attrs = "", ""
+  if problem then
+    local where = problem.column and ("Line %d, column %d"):format(line, problem.column) or ("Line %d"):format(line)
+    attrs = (' tabindex="0" aria-describedby="org-preview-reason-%d"'):format(line)
+    tip = table.concat({
+      ('<span class="org-preview-reason" id="org-preview-reason-%d" role="tooltip">'):format(line),
+      '<span class="org-preview-reason-where">' .. where .. ": pandoc cannot read this</span>",
+      '<span class="org-preview-reason-message">' .. entities(problem.message) .. "</span>",
+      "<code>" .. marked(source, problem.column) .. "</code>",
+      "</span>",
+    })
+  end
+  return ('<span class="org-preview-unparsed" id="org-preview-unparsed-%d"%s>%s%s</span>'):format(
     line,
-    (text:gsub("%p", function(c)
-      return ("&#%d;"):format(c:byte())
-    end))
+    attrs,
+    entities(text),
+    tip
   )
 end
 
@@ -43,24 +78,24 @@ end
 --- Org line → org line the reader takes as text. Headings only start at
 --- the line start; there a * is no list bullet. A table row keeps its
 --- pipes and puts the whole line in one cell, so the table stays whole.
-local function defuse_org(s, line)
+local function defuse_org(s, line, problem)
   local head, text
   local indent, row = s:match("^(%s*)|(.-)|?%s*$")
   if indent then
-    return indent .. "| @@html:" .. unparsed(vim.trim(row), line) .. "@@ |"
+    return indent .. "| @@html:" .. unparsed(vim.trim(row), line, problem, s) .. "@@ |"
   elseif s:find("^%*+%s") then
     head = s:match("^%*+%s+")
     text = s:sub(#head + 1)
   else
     head, text = split(s, { "[-+*]%s+", "%d+[.)]%s+" })
   end
-  return head .. "@@html:" .. unparsed(text, line) .. "@@"
+  return head .. "@@html:" .. unparsed(text, line, problem, s) .. "@@"
 end
 
 --- Markdown line → raw HTML span after its heading, quote and list markers.
-local function defuse_markdown(s, line)
+local function defuse_markdown(s, line, problem)
   local head, text = split(s, { "#+%s+", ">%s*", "[-+*]%s+", "%d+[.)]%s+" })
-  return head .. unparsed(text, line)
+  return head .. unparsed(text, line, problem, s)
 end
 
 M.builtin = {
@@ -89,8 +124,8 @@ M.builtin = {
     -- where they stand, so a ^: option in the file takes over after it.
     -- filters/org-preview.lua repeats this for org src blocks.
     prelude = { "#+OPTIONS: ^:{}" },
-    -- defuse(line_text, line_number): the line rewritten so the reader
-    -- takes it as plain text, keeping its heading or list marker.
+    -- defuse(line_text, line_number, problem): the line rewritten so the
+    -- reader takes it as plain text, keeping its heading or list marker.
     defuse = defuse_org,
   },
 }
@@ -123,17 +158,25 @@ local function exec(backend, lines, cwd, done)
   end
 end
 
---- The part of a backend's stderr that says what went wrong. Pandoc's
---- warnings are noise here, and its "Error at" position counts lines of
---- an internal chunk, not of the document.
+--- What a backend's stderr says went wrong: { message, at }. Pandoc's
+--- warnings are noise here. Its "Error at" names a position in the input,
+--- returned as at = { line, column }; for text it parses on its own, such
+--- as a list item, it names an internal chunk instead, and at stays nil.
+--- The source line it may echo, with a ^ under the column, is dropped:
+--- the tooltip shows the line itself.
 local function reason(stderr)
-  local kept = {}
+  local kept, at = {}, nil
   for _, l in ipairs(vim.split(stderr, "\n", { trimempty = true })) do
-    if not (l:find("^%[WARNING%]") or l:find("^Error at ")) then
+    local line, column = l:match("^Error at %(line (%d+), column (%d+)%)")
+    if line then
+      at = { tonumber(line), tonumber(column) }
+    elseif l:find("^%s*%^%s*$") then
+      kept[#kept] = nil
+    elseif not (l:find("^%[WARNING%]") or l:find("^Error at ")) then
       kept[#kept + 1] = vim.trim(l)
     end
   end
-  return #kept > 0 and table.concat(kept, "; ") or vim.trim(stderr)
+  return { message = #kept > 0 and table.concat(kept, "; ") or vim.trim(stderr), at = at }
 end
 
 --- Find the line a failing input breaks on: the last line of its shortest
@@ -169,12 +212,13 @@ end
 --- When the command fails on the document, the run looks for the line it
 --- breaks on and, if the backend can defuse lines, renders again with that
 --- line defused, up to 10 lines. problems lists those lines in
---- buffer numbers, with the reason; it comes with the html of the repaired
+--- buffer numbers, with the reason and, where the backend names it, the
+--- column on that line; it comes with the html of the repaired
 --- render, or with the error when the run gives up. alive() is checked
 --- between the commands of the search; once false, cb is not called.
 ---@param backend table
 ---@param lines string[]
----@param cb fun(html: string|nil, err: string|nil, problems: { line: integer, message: string }[]|nil)
+---@param cb fun(html: string|nil, err: string|nil, problems: { line: integer, message: string, column: integer|nil }[]|nil)
 ---@param cwd string|nil
 ---@param alive (fun(): boolean)|nil
 function M.run(backend, lines, cb, cwd, alive)
@@ -194,12 +238,16 @@ function M.run(backend, lines, cb, cwd, alive)
       -- Defusing this line did not help: the error spans more than it.
       return cb(nil, err, problems)
     end
-    problems[#problems + 1] = { line = line, message = why }
+    -- The column counts only when pandoc's position is on this line; the
+    -- prelude shifts its line numbers.
+    local column = why.at and why.at[1] - #(backend.prelude or {}) == line and why.at[2] or nil
+    local problem = { line = line, message = why.message, column = column }
+    problems[#problems + 1] = problem
     if not backend.defuse then
       return cb(nil, err, problems)
     end
     defused[line] = true
-    input[line] = backend.defuse(input[line], line)
+    input[line] = backend.defuse(input[line], line, problem)
     attempt(input)
   end
   function attempt(input)

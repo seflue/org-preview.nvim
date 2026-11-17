@@ -143,6 +143,26 @@ T["fragment leaves checkboxes that are already disabled alone"] = function()
   )
 end
 
+T["fragment leaves a defused heading's id to the heading, not its TOC entry"] = function()
+  local span = '<span class="org-preview-unparsed" id="org-preview-unparsed-9" tabindex="0"'
+    .. ' aria-describedby="org-preview-reason-9">H<span class="org-preview-reason"'
+    .. ' id="org-preview-reason-9" role="tooltip"><span>why</span><code>x</code></span></span>'
+  local html = page.fragment(
+    '<nav id="TOC" role="doc-toc"><ul><li><a href="#h">'
+      .. span
+      .. '</a></li></ul></nav>\n<h2 id="h">'
+      .. span
+      .. "</h2>"
+  )
+  eq(
+    html,
+    '<nav id="TOC" role="doc-toc"><ul><li><a href="#h"><span class="org-preview-unparsed">H</span></a></li></ul></nav>\n'
+      .. '<h2 id="h">'
+      .. span
+      .. "</h2>"
+  )
+end
+
 T["build sends org link clicks to Neovim and maps history to the jumplist"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "" })
   eq(html:find("closest('a[data-org-link]')", 1, true) ~= nil, true)

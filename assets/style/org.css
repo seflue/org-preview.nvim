@@ -985,4 +985,23 @@ code span:is(.op, .ot) { color: var(--fg); }
   border-bottom: 1px dashed var(--caution);
 }
 .org-preview-unparsed:target { outline: 2px solid var(--caution); outline-offset: 2px; }
+/* Its tooltip, on hover or keyboard focus: where, why, and the source
+   line with the column pandoc names marked. */
+.org-preview-unparsed { position: relative; }
+.org-preview-unparsed:focus { outline: 2px solid var(--caution); outline-offset: 2px; }
+.org-preview-reason {
+  display: none; position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
+  width: max-content; max-width: min(40rem, 90vw);
+  padding: 0.5rem 0.75rem; border: 1px solid var(--caution); border-radius: var(--radius);
+  background: var(--bg); color: var(--fg); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  font: normal 0.85rem/1.45 var(--font-ui, var(--font-text)); text-align: left; white-space: normal;
+}
+.org-preview-unparsed:is(:hover, :focus) > .org-preview-reason { display: block; }
+.org-preview-reason > span { display: block; }
+.org-preview-reason-where { font-weight: 600; color: var(--caution); }
+.org-preview-reason > code {
+  display: block; margin-top: 0.4rem; padding: 0.3rem 0.5rem; border-radius: 4px;
+  background: var(--code-bg); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.org-preview-reason mark { background: var(--caution); color: var(--bg); border-radius: 2px; padding: 0 1px; }
 .org-preview-banner pre { white-space: pre-wrap; margin: 0 0 0.75rem; }

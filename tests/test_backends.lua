@@ -343,7 +343,9 @@ T["pandoc renders a document around a line it cannot read"] = function()
     { 2 }
   )
   eq(html:find("<li>Ort: x</li>", 1, true) ~= nil, true)
-  eq(html:find('<li><span class="org-preview-unparsed" id="org-preview-unparsed-2">Zitat', 1, true) ~= nil, true)
+  eq(html:find('<li><span class="org-preview-unparsed" id="org-preview-unparsed-2" tabindex="0"', 1, true) ~= nil, true)
+  -- Inside a list item pandoc names no position on the line.
+  eq(problems[1].column, nil)
   eq(html:find("<li>Problem: y</li>", 1, true) ~= nil, true)
 end
 
@@ -375,6 +377,29 @@ T["defusing keeps the line's place in headings and lists"] = function()
   eq(org("  | a* |", 7), "  | @@html:" .. span .. "@@ |")
   eq(md("## a*", 7), "## " .. span)
   eq(md("> - a*", 7), "> - " .. span)
+end
+
+T["a defused line carries the reason as its tooltip"] = function()
+  local org = backends.get("pandoc").defuse
+  local tip = org("- a <b", 7, { line = 7, message = 'no "<"', column = 5 })
+  eq(tip:find('aria-describedby="org-preview-reason-7"', 1, true) ~= nil, true)
+  eq(tip:find("Line 7, column 5: pandoc cannot read this", 1, true) ~= nil, true)
+  eq(tip:find('<span class="org-preview-reason-message">no &#34;&#60;&#34;</span>', 1, true) ~= nil, true)
+  -- The whole source line, the column marked.
+  eq(tip:find("<code>&#45; a <mark>&#60;</mark>b</code>", 1, true) ~= nil, true)
+  -- Without a column the line stays unmarked.
+  tip = org("a", 7, { line = 7, message = "m" })
+  eq(tip:find("<code>a</code>", 1, true) ~= nil, true)
+  eq(tip:find("<mark>", 1, true), nil)
+end
+
+T["pandoc's position becomes the column, its echo of the line is dropped"] = function()
+  local _, _, problems = pandoc_run({ "* H", "", unreadable })
+  eq(problems[1].message, "unexpected '{'; expecting block")
+  eq(problems[1].column, 4)
+  local html = pandoc_run({ "* H", "", unreadable })
+  eq(html:find("Line 3, column 4: pandoc cannot read this", 1, true) ~= nil, true)
+  eq(html:find("<code>a &#92;<mark>&#123;</mark>x&#92;&#125; b</code>", 1, true) ~= nil, true)
 end
 
 T["custom backends render org only"] = function()

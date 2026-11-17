@@ -550,16 +550,25 @@ function M.build(opts)
 end
 
 --- Prepare backend output for the page: checkboxes become read-only, since
---- ticking one in the browser would not change the Org file.
+--- ticking one in the browser would not change the Org file. The TOC copies
+--- a defused heading's markup; its copy loses id and tooltip, so the
+--- banner links to the heading and the TOC entry stays a plain link.
 ---@param html string
 ---@return string
 function M.fragment(html)
+  html = html:gsub('<input type="checkbox"([^>]*)>', function(rest)
+    if not (rest .. " "):find("%sdisabled[%s=/]") then
+      return '<input type="checkbox" disabled=""' .. rest .. ">"
+    end
+  end)
   return (
-    html:gsub('<input type="checkbox"([^>]*)>', function(rest)
-      if not (rest .. " "):find("%sdisabled[%s=/]") then
-        return '<input type="checkbox" disabled=""' .. rest .. ">"
-      end
-    end)
+    html:gsub('<nav id="TOC".-</nav>', function(toc)
+      return (
+        toc
+          :gsub(' id="org%-preview%-unparsed%-%d+" tabindex="0" aria%-describedby="org%-preview%-reason%-%d+"', "")
+          :gsub('<span class="org%-preview%-reason".-</code></span>', "")
+      )
+    end, 1)
   )
 end
 
