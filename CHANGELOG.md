@@ -31,6 +31,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `#+begin_src mermaid` blocks render as diagrams with Mermaid 12.0.0
   (bundled). A diagram with an error keeps its last good version and shows
   the message above it.
+- A line pandoc cannot read no longer leaves the page empty: it shows as
+  marked plain text and the rest of the document renders. A banner above
+  the content names the line and links to it. When no line explains the
+  failure, the page keeps its last good content under the error.
 - Src blocks in Markdown, Org, AsciiDoc or reStructuredText, and Mermaid
   blocks, show on two tabs: rendered first, the code second, with a
   switch for line wrapping. Headings in such a snippet stay out of the
