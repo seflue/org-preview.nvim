@@ -105,7 +105,8 @@ require("org-preview").setup({
 * Development
 
 Run =just= for the menu: =just test= (mini.test, clones mini.nvim into
-=deps/= on first run), =just lint=, =just docs=.
+=deps/= on first run), =just lint=, =just docs=. =mise.toml= pins the
+pandoc version the tests and CI run against; =mise install= fetches it.
 
 Third-party browser files live in =assets/vendor/= and are pinned in
 =assets/vendor/VERSIONS=; =just vendor= fetches them again after a version

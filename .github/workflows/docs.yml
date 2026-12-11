@@ -19,8 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
-      - name: Install pandoc
-        run: sudo apt-get update && sudo apt-get install -y pandoc
+      - uses: jdx/mise-action@v5
       - run: just docs
       - uses: stefanzweifel/git-auto-commit-action@v5
         with:
