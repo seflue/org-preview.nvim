@@ -278,9 +278,11 @@ end
 T["pandoc puts a mermaid block on both tabs, for the diagram and the code"] = function()
   local html = pandoc({ "#+begin_src mermaid", "graph LR; A-->B", "#+end_src" })
   local _, preview, code = tabs(html)
-  local diagram = html:find('<pre class="sourceCode mermaid">', preview, true)
+  -- A pandoc whose highlighter knows mermaid adds sourceCode; release
+  -- builds do not.
+  local diagram = html:find('<pre class="[%w ]*mermaid">', preview)
   eq(diagram ~= nil and diagram < code, true)
-  eq(html:find('<pre class="sourceCode mermaid">', code, true) ~= nil, true)
+  eq(html:find('<pre class="[%w ]*mermaid">', code) ~= nil, true)
 end
 
 T["pandoc keeps headings of a previewed snippet out of the TOC and the anchors"] = function()
