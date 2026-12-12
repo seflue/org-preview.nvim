@@ -42,8 +42,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `#+begin_src d2` blocks (and `d2` fences in markdown) render with the
   `d2` CLI, if installed (0.9.0 or newer). A diagram with layers,
   scenarios or steps gets a board navigation with a breadcrumb and a
-  stepper, also in the fullscreen view, where the arrow keys walk the
-  steps; links between boards work. The diagram's own `d2-config` wins;
+  stepper, also in the fullscreen view. `hjkl` or the arrow keys move
+  between boards, `n`/`p` or PageDown/PageUp between steps; links between
+  boards work. The diagram's own `d2-config` wins;
   otherwise TALA and a theme that follows the page's light/dark scheme.
   Icon URLs that do not load show as a dashed frame.
 - Clicking a diagram opens it fullscreen: the wheel zooms, dragging pans,

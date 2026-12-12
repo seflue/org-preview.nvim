@@ -248,17 +248,40 @@ pre.mermaid:has(> svg):hover { outline: 1px solid var(--rule); outline-offset: 0
 pre.d2:has(> svg) { background: none; border: 0; padding: 0; }
 pre.d2 > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; cursor: zoom-in; }
 pre.d2 > svg:hover { outline: 1px solid var(--rule); outline-offset: 0.5rem; border-radius: 2px; }
-.org-preview-boards { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 1em; margin-bottom: 0.8em; font: 0.8rem/1.4 var(--font-ui, var(--font-text)); white-space: normal; color: var(--fg-soft, var(--fg)); }
+html { scrollbar-gutter: stable; }
+/* Two columns that never wrap: the steps slot keeps its place however
+   long the breadcrumb gets; the breadcrumb clips at its start instead, so
+   the current board and its children's › stay in view. */
+.org-preview-boards { display: grid; grid-template-columns: minmax(0, max-content) max-content; justify-content: space-between; align-items: center; gap: 1em; margin-bottom: 0.8em; font: 0.85rem/1.4 var(--font-ui, var(--font-text)); white-space: nowrap; color: var(--fg); }
+/* The bar takes focus so keys reach it; a faint ring says so. */
+.org-preview-boards:focus { outline: 1px dashed var(--rule); outline-offset: 3px; }
 .org-preview-boards :is(span) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3em; }
 .org-preview-boards strong { color: var(--fg); }
+/* Breadcrumb links read as a path, the slots as controls. */
+.org-preview-boards .org-preview-board-crumbs { display: flex; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; overflow: hidden; gap: 0.25em; }
+/* Same font for every link, current or not, so a link keeps its width when
+   the path grows past it; only the colour marks where you are. */
+.org-preview-boards .org-preview-board-crumb { font: inherit; font-weight: 500; }
+.org-preview-boards button.org-preview-board-crumb { padding: 0; border: 0; background: none; color: var(--link, var(--accent)); }
+.org-preview-boards button.org-preview-board-crumb:hover { text-decoration: underline; }
+.org-preview-boards .org-preview-board-sep { padding: 0 0.25em; border: 0; border-radius: 4px; font: inherit; color: var(--fg-soft, var(--fg)); background: none; }
+.org-preview-boards .org-preview-board-sep:hover { background: var(--surface); color: var(--fg); }
+.org-preview-boards select { padding: 0.15rem 0.3rem; border: 1px solid var(--rule); border-radius: 6px; font: inherit; color: var(--fg); background: var(--surface); text-overflow: ellipsis; }
+.org-preview-boards select:disabled { opacity: 0.4; }
+.org-preview-stepper button { min-width: 1.9em; }
+.org-preview-board-menu { position: fixed; inset: auto; margin: 0; padding: 0.3em; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.org-preview-board-menu:popover-open { display: flex; flex-direction: column; gap: 0.1em; }
+.org-preview-boards .org-preview-board-menu button { padding: 0.2rem 0.6rem; border: 0; border-radius: 4px; text-align: left; font: 0.85rem/1.4 var(--font-ui, var(--font-text)); color: var(--fg); background: none; cursor: pointer; }
+.org-preview-boards .org-preview-board-menu button:hover { background: var(--surface); }
+.org-preview-boards .org-preview-board-menu button[aria-current] { font-weight: 600; }
 .org-preview-icon-missing { fill: none; stroke: currentColor; stroke-dasharray: 4 3; opacity: 0.6; }
 .org-preview-diagram-error { color: var(--caution); border-left: 3px solid var(--caution); padding-left: 0.6em; margin-bottom: 0.6em; white-space: pre-wrap; }
 #org-preview-overlay { position: fixed; inset: 1.5rem; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); color: var(--fg); background: var(--bg); }
 #org-preview-overlay[open] { display: flex; flex-direction: column; }
 #org-preview-overlay::backdrop { background: rgb(0 0 0 / 0.55); }
 .org-preview-overlay-bar { display: flex; justify-content: flex-end; gap: 0.5em; padding: 0.5em; border-bottom: 1px solid var(--rule); }
-.org-preview-overlay-boards { margin-right: auto; }
-.org-preview-overlay-boards .org-preview-boards { margin: 0; }
+.org-preview-overlay-boards { flex: 1; margin-right: 1em; }
+.org-preview-overlay-boards .org-preview-boards { margin: 0; font-size: 0.95rem; }
 .org-preview-overlay-bar button,
 .org-preview-boards button,
 #org-preview-toc-toggle {

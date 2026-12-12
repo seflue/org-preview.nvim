@@ -148,11 +148,15 @@
   =d2-config= it uses TALA with a fixed seed; without a =theme-id= it uses
   theme 0 on a light page and 200 on a dark one. What the =d2-config= sets
   wins. A diagram with layers, scenarios or steps shows a navigation above
-  it: a breadcrumb from Root, the layers and scenarios of the current
-  board, and a stepper through its steps. The fullscreen view carries the
-  same navigation, and the arrow keys walk the steps there. A link in the
-  diagram to one of its boards switches to it; =http=, =https= and =mailto=
-  links open in a new tab. Icon URLs are loaded by the browser; one that
+  it. On the left is a breadcrumb from the top level (=⌂=): a click on a
+  board opens it, and the =›= after a board lists the layers and scenarios
+  in it, scenarios marked with =◇=. On the right are the steps of the
+  current board. The fullscreen view carries the same navigation. Keys work
+  there, and in the page while the navigation has the focus: =h= / =l= or
+  =←= / =→= go a level up or down, =k= / =j= or =↑= / =↓= to the previous or
+  next board on the same level, =p= / =n= or =PageUp= / =PageDown= to the
+  previous or next step. A link in the diagram to one of its boards switches
+  to it; =http=, =https= and =mailto= links open in a new tab. Icon URLs are loaded by the browser; one that
   does not load shows as a dashed frame with the URL as its tooltip. On a
   d2 error the message shows above the last good diagram. A render stops
   after 30 s; at most two run at once.

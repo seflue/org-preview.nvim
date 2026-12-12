@@ -136,61 +136,152 @@ const boardButton = (path, label) => {
   b.textContent = label;
   return b;
 };
-// Breadcrumb from Root, the layers and scenarios below the board, and a
-// stepper through its steps. Buttons carry the board they select.
+// Scenarios are children like layers; a mark tells them apart.
+const boardLabel = b => b.parent == null ? '⌂' : (b.kind === 'scenario' ? '◇ ' : '') + (b.name ?? b.path);
+const boardTitle = (byPath, b) => {
+  if (b.kind !== 'scenario') return null;
+  const parent = byPath.get(b.parent);
+  return 'Scenario: builds on ' + (parent?.parent == null ? 'the top level' : boardLabel(parent));
+};
+// A tooltip names the board and the keys that reach it, one per line.
+const titleOf = (...lines) => lines.filter(Boolean).join('\n');
+const byPathOf = boards => new Map(boards.map(b => [b.path, b]));
+const childrenOf = (boards, path) => boards.filter(b => b.parent === path && b.kind !== 'step');
+const siblingsOf = (boards, b) => (b?.parent == null ? [] : childrenOf(boards, b.parent));
+// The board the breadcrumb ends on: a step stands for the board it steps.
+const levelOf = (byPath, path) => {
+  const b = byPath.get(path);
+  return b?.kind === 'step' ? byPath.get(b.parent) : b;
+};
+const startLabel = n => 'Start · ' + n + (n === 1 ? ' step' : ' steps');
+const stepLabel = (s, i, n) => s.name + ' · ' + (i + 1) + '/' + n;
+// Per block, the child last shown under each board: l goes back to it.
+// Keys are full board paths, so a mark from another subtree never applies.
+const lastChild = new WeakMap();
+const rememberBoard = (el, boards, path) => {
+  let seen = lastChild.get(el);
+  if (!seen) lastChild.set(el, seen = new Map());
+  const byPath = byPathOf(boards);
+  for (let b = byPath.get(path); b?.parent != null; b = byPath.get(b.parent)) {
+    if (b.kind !== 'step') seen.set(b.parent, b.path);
+  }
+};
+let boardMenuSeq = 0;
+// A › opens the children of the board left of it, as in a file manager's
+// address bar: between two links they are the right one and its siblings,
+// at the end the level below. Without children there is no › at the end.
+const boardMenu = (byPath, kids, here, key, title) => {
+  const menu = document.createElement('div');
+  menu.id = 'org-preview-board-menu-' + ++boardMenuSeq;
+  menu.className = 'org-preview-board-menu';
+  menu.popover = 'auto';
+  for (const k of kids) {
+    const item = boardButton(k.path, boardLabel(k));
+    item.dataset.nav = key;
+    item.title = titleOf(boardTitle(byPath, k));
+    if (k === here) item.setAttribute('aria-current', 'true');
+    menu.append(item);
+  }
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'org-preview-board-sep';
+  toggle.dataset.nav = key;
+  toggle.textContent = '›';
+  toggle.title = title;
+  toggle.setAttribute('popovertarget', menu.id);
+  return [toggle, menu];
+};
+// The breadcrumb from the top board down, then the steps of the board in a
+// slot of its own at the right: ‹ › and a select that counts them. The
+// slot stays in place with one width for the whole diagram, disabled and
+// empty when the board has no steps.
 const boardNav = (boards, path) => {
-  const byPath = new Map(boards.map(b => [b.path, b]));
-  const label = b => b.parent == null ? 'Root' : b.name ?? b.path;
+  const byPath = byPathOf(boards);
+  const here = levelOf(byPath, path);
   const nav = document.createElement('nav');
   nav.className = 'org-preview-boards';
   nav.setAttribute('aria-label', 'Boards');
+  nav.tabIndex = -1;
   const crumbs = document.createElement('span');
   crumbs.className = 'org-preview-board-crumbs';
   const chain = [];
-  for (let b = byPath.get(path); b; b = byPath.get(b.parent)) chain.unshift(b);
+  for (let b = here; b; b = byPath.get(b.parent)) chain.unshift(b);
   chain.forEach((b, i) => {
-    if (i) crumbs.append(' › ');
-    if (b.path !== path) return crumbs.append(boardButton(b.path, label(b)));
-    const here = document.createElement('strong');
-    here.textContent = label(b);
-    here.setAttribute('aria-current', 'true');
-    crumbs.append(here);
+    if (i) {
+      crumbs.append(...boardMenu(byPath, childrenOf(boards, chain[i - 1].path), b, 'sep:' + i,
+        titleOf('Boards in ' + boardLabel(chain[i - 1]), b === here && '(j k, ↓ ↑)')));
+    }
+    let name;
+    if (b === here) {
+      name = document.createElement('strong');
+      name.textContent = boardLabel(b);
+      name.setAttribute('aria-current', 'true');
+    } else {
+      name = boardButton(b.path, boardLabel(b));
+      name.dataset.nav = 'crumb:' + i;
+    }
+    name.className = 'org-preview-board-crumb';
+    name.title = titleOf(b.parent == null && 'Top level', boardTitle(byPath, b),
+      i === chain.length - 2 && 'Up a level (h, ←)');
+    crumbs.append(name);
   });
-  nav.append(crumbs);
-  // Spread over lines: two closing brackets in a row would end the Lua string.
-  const groups = [
-    ['layer', 'Layers'],
-    ['scenario', 'Scenarios'],
-    [null, 'Boards'],
-  ];
-  for (const [kind, title] of groups) {
-    const kids = boards.filter(b => b.parent === path && (b.kind ?? null) === kind);
-    if (!kids.length) continue;
-    const group = document.createElement('span');
-    group.className = 'org-preview-board-group';
-    group.append(title + ':', ...kids.map(b => boardButton(b.path, label(b))));
-    nav.append(group);
+  const below = childrenOf(boards, here.path);
+  if (below.length) {
+    crumbs.append(...boardMenu(byPath, below, null, 'sep:' + chain.length,
+      'One level down (l, →)'));
   }
-  const { steps, at } = stepsOf(boards, path);
+  const stepTexts = [];
+  for (const owner of new Set(boards.filter(b => b.kind === 'step').map(b => b.parent))) {
+    const group = stepsOf(boards, owner).steps;
+    stepTexts.push(startLabel(group.length), ...group.map((s, i) => stepLabel(s, i, group.length)));
+  }
+  const { owner, steps, at } = stepsOf(boards, path);
+  const stepper = document.createElement('span');
+  stepper.className = 'org-preview-stepper';
+  const back = boardButton(stepTarget(boards, path, -1), '‹');
+  const next = boardButton(stepTarget(boards, path, 1), '›');
+  back.dataset.nav = 'back';
+  next.dataset.nav = 'next';
+  back.setAttribute('aria-label', 'Previous step');
+  next.setAttribute('aria-label', 'Next step');
+  back.title = 'Previous step (p, Page Up)';
+  next.title = 'Next step (n, Page Down)';
+  back.disabled = at === 0;
+  next.disabled = at === steps.length;
+  const pick = document.createElement('select');
+  pick.dataset.nav = 'step';
+  pick.title = 'Steps (n p, Page Down Page Up)';
+  // One width for the whole diagram, so the slot never moves.
+  pick.style.width = Math.min(28, Math.max(4, ...stepTexts.map(t => t.length))) + 4 + 'ch';
   if (steps.length) {
-    const stepper = document.createElement('span');
-    stepper.className = 'org-preview-stepper';
-    const back = boardButton(stepTarget(boards, path, -1), '‹');
-    const next = boardButton(stepTarget(boards, path, 1), '›');
-    back.setAttribute('aria-label', 'Previous step');
-    next.setAttribute('aria-label', 'Next step');
-    back.disabled = at === 0;
-    next.disabled = at === steps.length;
-    const where = document.createElement('span');
-    where.textContent = at ? 'Step ' + at + '/' + steps.length + ' · ' + steps[at - 1].name : steps.length + ' steps';
-    stepper.append(back, where, next);
-    nav.append(stepper);
+    pick.append(new Option(startLabel(steps.length), owner, at === 0, at === 0),
+      ...steps.map((s, i) => new Option(stepLabel(s, i, steps.length), s.path, at === i + 1, at === i + 1)));
+    for (const o of pick.options) o.title = o.text;
+    pick.title = titleOf(pick.selectedOptions[0]?.text, pick.title);
   }
+  pick.disabled = !steps.length;
+  stepper.append(back, next, pick);
+  nav.append(crumbs, stepper);
   return nav;
 };
+// Rebuilding a bar drops the control that had focus: the same control in
+// the new bar takes it back, else the bar itself, so keys keep reaching it.
+// After a pick in the step select the bar takes it, so hjkl work at once.
+const swapNav = (box, nav, ...rest) => {
+  const had = box.contains(document.activeElement)
+    ? document.activeElement.closest('[data-nav]')?.dataset.nav ?? '' : null;
+  box.replaceChildren(...(nav ? [nav] : []), ...rest);
+  if (had === null || !nav) return;
+  const same = had && had !== 'step' && [...nav.querySelectorAll('[data-nav]')].find(c => c.dataset.nav === had && !c.disabled);
+  (same || nav).focus();
+};
+// The block keeps the tallest board it has shown, so a shorter one does not
+// pull the page up under the bar. A new render resets the attributes.
 const showD2 = (el, svg) => {
   const { boards, board } = d2State.get(el);
-  el.replaceChildren(...(boards.length > 1 ? [boardNav(boards, board)] : []), svg);
+  rememberBoard(el, boards, board);
+  swapNav(el, boards.length > 1 ? boardNav(boards, board) : null, svg);
+  el.style.minHeight = el.getBoundingClientRect().height + 'px';
 };
 // Like renderDiagram: the previous output stays until the new one is
 // there, and an error shows above it.
@@ -557,7 +648,7 @@ const openDiagram = (svg, name, d2) => {
   showBox();
   stage.replaceChildren(copy);
   const st = d2 && d2State.get(d2);
-  overlayBoards.replaceChildren(...(st?.boards.length > 1 ? [boardNav(st.boards, st.board)] : []));
+  swapNav(overlayBoards, st?.boards.length > 1 ? boardNav(st.boards, st.board) : null);
   if (!overlay.open) overlay.showModal();
 };
 // diagram-<n>.svg, n counting the page's diagrams in order; a d2 board
@@ -602,13 +693,32 @@ const followD2Link = (el, a) => {
 main.addEventListener('click', e => {
   const el = e.target.closest(D2);
   if (!el || !d2State.has(el)) return;
-  const button = e.target.closest('.org-preview-boards button');
+  const button = e.target.closest('.org-preview-boards button[data-board]');
   if (button) return selectBoard(el, button.dataset.board);
   const a = e.target.closest('a');
   if (!a) return;
   e.preventDefault();
   followD2Link(el, a);
 });
+// The selects of a board bar: their value is the board to show.
+main.addEventListener('change', e => {
+  const select = e.target.closest('.org-preview-boards select');
+  const el = select?.closest(D2);
+  if (el && select.value) selectBoard(el, select.value);
+});
+overlay.addEventListener('change', e => {
+  const select = e.target.closest('.org-preview-boards select');
+  if (select?.value && view?.d2) selectBoard(view.d2, select.value);
+});
+// A board menu opens under its ▾: a popover sits in the top layer, away
+// from the bar it belongs to.
+addEventListener('toggle', e => {
+  const menu = e.target;
+  if (e.newState !== 'open' || !menu.classList?.contains('org-preview-board-menu')) return;
+  const at = menu.previousElementSibling.getBoundingClientRect();
+  menu.style.left = at.left + 'px';
+  menu.style.top = at.bottom + 4 + 'px';
+}, true);
 // A block with tabs (from the pandoc filter) shows the tab its data-tab
 // names; the wrap button flips data-wrap. org.css does the rest.
 main.addEventListener('click', e => {
@@ -630,14 +740,41 @@ overlay.addEventListener('close', () => {
   overlayBoards.replaceChildren();
   view = null;
 });
-// Left and right walk a d2 view through its steps.
-overlay.addEventListener('keydown', e => {
-  if (!view?.d2 || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-  const st = d2State.get(view.d2);
-  const to = st && stepTarget(st.boards, st.board, e.key === 'ArrowLeft' ? -1 : 1);
-  if (!to) return;
+// h ← up a level, l → down, j ↓ and k ↑ to the next and previous board
+// of the level, n and Page Down, p and Page Up through the steps; no wrap
+// at either end. In the full view always, inline while focus is in a
+// block's bar. On the document: a rebuilt bar can leave the focus outside
+// the dialog. A focused select keeps its keys.
+const boardMoves = {
+  h: 'up', ArrowLeft: 'up', l: 'down', ArrowRight: 'down',
+  j: 'next', ArrowDown: 'next', k: 'prev', ArrowUp: 'prev',
+  n: 'stepNext', PageDown: 'stepNext', p: 'stepPrev', PageUp: 'stepPrev',
+};
+const moveTarget = (el, move) => {
+  const { boards, board } = d2State.get(el);
+  const level = levelOf(byPathOf(boards), board);
+  if (move === 'up') return level?.parent ?? null;
+  if (move === 'down') {
+    const kids = childrenOf(boards, level.path);
+    const last = lastChild.get(el)?.get(level.path);
+    return (kids.find(k => k.path === last) ?? kids[0])?.path ?? null;
+  }
+  if (move === 'next' || move === 'prev') {
+    const sibs = siblingsOf(boards, level);
+    return sibs[sibs.indexOf(level) + (move === 'next' ? 1 : -1)]?.path ?? null;
+  }
+  return stepTarget(boards, board, move === 'stepNext' ? 1 : -1);
+};
+document.addEventListener('keydown', e => {
+  const move = boardMoves[e.key];
+  if (!move || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.target.closest?.('select, input, textarea, .org-preview-board-menu')) return;
+  if (document.querySelector('.org-preview-board-menu:popover-open')) return;
+  const el = overlay.open ? view?.d2 : e.target.closest?.('.org-preview-boards')?.closest(D2);
+  if (!el || !d2State.has(el)) return;
   e.preventDefault();
-  selectBoard(view.d2, to);
+  const to = moveTarget(el, move);
+  if (to) selectBoard(el, to);
 });
 // The dialog itself is hit only on its ::backdrop. A drag that ends there
 // started on the stage and must not close the view.
@@ -648,7 +785,7 @@ overlay.addEventListener('click', e => {
     if (pressedBackdrop) overlay.close();
     return;
   }
-  const board = e.target.closest('.org-preview-boards button');
+  const board = e.target.closest('.org-preview-boards button[data-board]');
   if (board) return view?.d2 && selectBoard(view.d2, board.dataset.board);
   const link = view?.d2 && (pressedLink ?? e.target.closest('.org-preview-overlay-stage a'));
   pressedLink = null;

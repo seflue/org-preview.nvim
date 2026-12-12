@@ -383,8 +383,12 @@ several kinds, and its folders are alphabetical.
 
 =renderD2= shows the board in =data-board= of the tabs wrapper, or its
 nearest ancestor still there, else Root. A diagram with more than one board
-gets =nav.org-preview-boards= inside the =pre=: breadcrumb, layers and
-scenarios, stepper. A click on an =<a>= in the SVG is resolved against the
+gets =nav.org-preview-boards= inside the =pre=: a breadcrumb whose =›= open
+the children (layers and scenarios) of the board before them, and a stepper
+that keeps its place, disabled where a board has no steps. Keys move along
+three axes, level, siblings and steps (=boardMoves=): always in the
+fullscreen view, in the page only with the focus in the bar, and never while
+a menu is open. A click on an =<a>= in the SVG is resolved against the
 current board's file; a board path selects that board, =http=, =https= and
 =mailto= open in a new tab, anything else does nothing. An =<image>= that
 fails to load becomes a dashed frame with its URL as =<title>=.
@@ -405,8 +409,7 @@ updates change the diagram in the page but leave an open view alone.
   rendered in the page, named =diagram-<n>.svg= by its position; a d2 board
   other than Root adds its path, =/= as =-=.
 - A d2 view carries the board navigation in its bar. A board change there,
-  by button, link or the arrow keys through the steps, changes the block
-  too and fits the new board.
+  by button, link or key, changes the block too and fits the new board.
 - /Close/, Esc or a click on the backdrop closes the view. A drag that
   starts on the stage and ends on the backdrop does not close it.
 
