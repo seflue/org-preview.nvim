@@ -39,6 +39,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   blocks, show on two tabs: rendered first, the code second, with a
   switch for line wrapping. Headings in such a snippet stay out of the
   table of contents; raw HTML in it shows as code.
+- `#+begin_src d2` blocks (and `d2` fences in markdown) render with the
+  `d2` CLI, if installed (0.9.0 or newer). A diagram with layers,
+  scenarios or steps gets a board navigation with a breadcrumb and a
+  stepper, also in the fullscreen view, where the arrow keys walk the
+  steps; links between boards work. The diagram's own `d2-config` wins;
+  otherwise TALA and a theme that follows the page's light/dark scheme.
+  Icon URLs that do not load show as a dashed frame.
 - Clicking a diagram opens it fullscreen: the wheel zooms, dragging pans,
   and it downloads as `.svg`. Live updates leave the open view alone.
 - `mermaid_style` option: `"classic"` (dagre layout, classic look, the

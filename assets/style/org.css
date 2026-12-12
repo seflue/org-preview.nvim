@@ -245,12 +245,22 @@ div.caution { --callout: var(--caution); --icon: var(--icon-caution); }
 pre.mermaid { background: none; border: 0; padding: 0; }
 pre.mermaid > svg { display: block; margin-inline: auto; cursor: zoom-in; }
 pre.mermaid:has(> svg):hover { outline: 1px solid var(--rule); outline-offset: 0.5rem; border-radius: 2px; }
+pre.d2:has(> svg) { background: none; border: 0; padding: 0; }
+pre.d2 > svg { display: block; max-width: 100%; height: auto; margin-inline: auto; cursor: zoom-in; }
+pre.d2 > svg:hover { outline: 1px solid var(--rule); outline-offset: 0.5rem; border-radius: 2px; }
+.org-preview-boards { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 1em; margin-bottom: 0.8em; font: 0.8rem/1.4 var(--font-ui, var(--font-text)); white-space: normal; color: var(--fg-soft, var(--fg)); }
+.org-preview-boards :is(span) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3em; }
+.org-preview-boards strong { color: var(--fg); }
+.org-preview-icon-missing { fill: none; stroke: currentColor; stroke-dasharray: 4 3; opacity: 0.6; }
 .org-preview-diagram-error { color: var(--caution); border-left: 3px solid var(--caution); padding-left: 0.6em; margin-bottom: 0.6em; white-space: pre-wrap; }
 #org-preview-overlay { position: fixed; inset: 1.5rem; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--radius); color: var(--fg); background: var(--bg); }
 #org-preview-overlay[open] { display: flex; flex-direction: column; }
 #org-preview-overlay::backdrop { background: rgb(0 0 0 / 0.55); }
 .org-preview-overlay-bar { display: flex; justify-content: flex-end; gap: 0.5em; padding: 0.5em; border-bottom: 1px solid var(--rule); }
+.org-preview-overlay-boards { margin-right: auto; }
+.org-preview-overlay-boards .org-preview-boards { margin: 0; }
 .org-preview-overlay-bar button,
+.org-preview-boards button,
 #org-preview-toc-toggle {
   margin: 0;
   padding: 0.35rem 0.75rem;
@@ -261,6 +271,8 @@ pre.mermaid:has(> svg):hover { outline: 1px solid var(--rule); outline-offset: 0
   background: var(--surface);
   cursor: pointer;
 }
+.org-preview-boards button { padding: 0.15rem 0.55rem; }
+.org-preview-boards button:disabled { opacity: 0.4; cursor: default; }
 .org-preview-overlay-stage { flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; }
 .org-preview-overlay-stage:active { cursor: grabbing; }
 .org-preview-overlay-stage > svg { display: block; width: 100%; height: 100%; }
@@ -605,7 +617,7 @@ code span:is(.op, .ot) { color: var(--fg); }
 :root[data-shape="vitepress"] thead th { color: var(--fg-soft); background: var(--surface); border-bottom-color: var(--rule); }
 :root[data-shape="vitepress"] tbody tr:nth-child(2n) { background: var(--surface); }
 /* Src blocks: borderless bg-alt panel, 20px 24px padding, line-height 1.7. */
-:root[data-shape="vitepress"] pre:not(.mermaid) { padding: 20px 24px; border: 0; line-height: 1.7; }
+:root[data-shape="vitepress"] pre:not(.mermaid, .d2:has(> svg)) { padding: 20px 24px; border: 0; line-height: 1.7; }
 :root[data-shape="vitepress"] .org-preview-tabs { border: 0; background: var(--surface); }
 :root[data-shape="vitepress"] .org-preview-tabbar { padding: 0 12px; border-bottom-color: var(--rule); }
 :root[data-shape="vitepress"] .org-preview-tabbar button { padding: 0 12px; line-height: 48px; font-size: 0.875rem; font-weight: 500; color: var(--fg-soft); }
@@ -735,7 +747,7 @@ code span:is(.op, .ot) { color: var(--fg); }
 :root[data-shape="zensical"] main tbody tr:hover { background: color-mix(in srgb, var(--fg) 3.5%, transparent); }
 
 /* Src blocks: no border, code background, 8px radius. */
-:root[data-shape="zensical"] pre:not(.mermaid) { padding: 0.82em 1.25em; line-height: 1.5; border: 0; background: var(--code-bg); }
+:root[data-shape="zensical"] pre:not(.mermaid, .d2:has(> svg)) { padding: 0.82em 1.25em; line-height: 1.5; border: 0; background: var(--code-bg); }
 /* Comments are not italic in the theme. */
 :root[data-shape="zensical"] code span:is(.co, .cv, .do, .an) { font-style: normal; }
 

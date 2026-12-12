@@ -66,15 +66,16 @@ flowchart TB
 |-------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | =plugin/org-preview.lua=      | Defines =:OrgPreview=, =:OrgPreviewToggle=, =:OrgPreviewStop=, =:OrgPreviewMermaidToggle=, =:OrgPreviewFollowToggle= and =:OrgPreviewSyncToggle=. Each command requires =org-preview= lazily, so startup loads nothing else.                                                     |
 | =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment and last rendered content, generation counter, timer, two augroups, port, Mermaid style, follow and sync switches, pending reveal, sync echo guard). Registers the autocmds, debounces, runs renders, follows the active buffer, pushes the cursor position, routes HTTP paths and handles the page's messages =open=, =jump=, =scroll= and =select=. |
-| =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function, optionally =defuse=. When =cmd= fails, =run()= finds the breaking line and defuses it. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
+| =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function, optionally =defuse= and =env= (variables for =cmd=; the pandoc backend passes the d2 cache as =ORG_PREVIEW_D2_DIR=). When =cmd= fails, =run()= finds the breaking line and defuses it. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
 | =lua/org-preview/page.lua=    | =build()= assembles the full page: stylesheets, the Mermaid style on =<body>=, =<main>=, the overlay =<dialog>= and the client script, which also sends link clicks and Back/Forward to Neovim. =fragment()= makes checkboxes read-only. =banner()= is the notice above the content when lines were defused or the render failed. |
 | =lua/org-preview/server.lua=  | HTTP server on =vim.uv=. Checks the Host header, answers =/favicon.ico= and =/events= itself, and passes every other GET to the handler that =init.lua= injects. Checks each =POST /<type>= and calls the message handler for that type. Broadcasts SSE messages, plain or named. |
 | =lua/org-preview/links.lua=   | The allowlist of link targets (=parse()=), the search inside a file (=find()=), heading titles, and the check that a file link stays below the project root. Only reads, runs nothing. |
 | =lua/org-preview/sync.lua=    | Pure functions for scroll sync: which headings pandoc exports, a line's anchor and back, and the tolerant search for selected text in a section. Reads lines, touches no buffer or window. |
 | =lua/org-preview/orgmode.lua= | Adapter to nvim-orgmode: =find_id()= looks an =id:= up in its file index.                                                                                                       |
 | =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves the image files the page links. =root()= and =inside()= are used by =links.lua=.                                  |
-| =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, and whether nvim-orgmode is there for =id:= links.                                           |
-| =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. Puts markup and Mermaid src blocks on tabs (see Src blocks with tabs). |
+| =lua/org-preview/d2.lua=      | d2 diagrams: the cache of a running preview, the =d2= runs (at most two, FIFO, one per diagram and scheme, 30 s timeout), the board list from the output files and a parse of the source, and the answers of the =/d2/= routes (see d2 rendering). |
+| =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, whether =d2= is there and new enough, and whether nvim-orgmode is there for =id:= links. |
+| =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. Puts markup, Mermaid and d2 src blocks on tabs (see Src blocks with tabs) and leaves the source of each d2 block in the d2 cache. |
 | =templates/pandoc.html=       | pandoc template: the table of contents, then the body. No =<html>= or =<head>=, so pandoc emits a fragment.                                                                                     |
 
 * Render pipeline
@@ -138,12 +139,13 @@ Neovim shows each distinct error once instead of on every keystroke.
 =server.push()= JSON-encodes the payload so multi-line HTML fits into one
 =data:= line. A push without an event name is a plain message, which the
 client treats as page content. A named event reaches the client's listener
-for that name: =mermaid= (see Mermaid rendering) and =reveal= (see Links and
-following). The server keeps the last message per event name and replays
+for that name: =mermaid= (see Mermaid rendering), =reveal= (see Links
+and following) and =d2= (see d2 rendering). The server keeps the last message per event name and replays
 all of them to every client that connects to =/events= later, including a
 tab that reconnects after a restart. A push with ~replay = false~ is left
 out of that: =reveal= is a one-off, and a page loaded later starts at the
-top.
+top; a =d2= event only says "ask again", and a page loaded later asks on
+its own.
 
 * HTTP server and security
 
@@ -183,6 +185,8 @@ handler in =init.lua=, since the handlers touch buffers.
 | =GET /=                   | =page.build=  | none                                                                                | 200 page with =page.csp=                                           |
 | =GET /vendor/x=, =/style/x= | =init.lua=  | =.js=, =.css= or =.woff2=; every path segment safe                                  | 200 file from =assets/=, else 404                                  |
 | ~GET /asset?p=path~       | =asset.serve= | buffer has a file name; path linked by the page; image type after realpath          | 200 image; 403 not linked or not an image; 404 otherwise          |
+| =GET /d2/<sha1>/<scheme>/boards.json= | =d2.boards= | 40 hex digits; =light= or =dark=; source in the cache                | 200 board list; 202 while rendering (queues a run); 422 d2's error; 503 no =d2=; 404 otherwise |
+| =GET /d2/<sha1>/<scheme>/<board>.svg= | =d2.svg=    | board listed in =boards.json=                                       | 200 SVG with the =/asset= headers; 404 otherwise                   |
 | =GET= anything else       | =init.lua=    | none                                                                                | 404                                                                |
 | =POST /<type>=            | message handler for =<type>= | =Origin=, =Content-Type=, =Content-Length=, body size, JSON object       | 204 or the handler's status; 403, 415, 411, 413, 400 on a failed check; 404 for an unknown type |
 
@@ -264,6 +268,7 @@ emits and a function that rewrites that node's contents in place:
 |---------------+-------------------------------------------------------|
 | =span.math=   | =katex.render=, display mode if the node has =display= |
 | =pre.mermaid= | =renderDiagram=, Mermaid 12; not on a code tab         |
+| =pre.d2=      | =renderD2=, SVG from the =/d2/= routes; not on a code tab |
 
 When a renderer runs, it stores the backend HTML of the node in
 =data-org-preview-src=. The next SSE message still contains the source,
@@ -276,7 +281,7 @@ node on every keystroke. =onBeforeElUpdated= prevents that:
   renderer replaces it.
 - Everything else goes to morphdom as usual. A =<details>= keeps its =open=
   state, since the backend never emits =open=. A block with tabs keeps its
-  =data-tab= and =data-wrap= the same way.
+  =data-tab=, =data-wrap= and a d2 block's =data-board= the same way.
 
 After each patch, =renderNew()= renders every matching node that has no
 =data-org-preview-src= yet, which covers nodes that appeared with this
@@ -286,13 +291,14 @@ update.
 
 The Lua filter wraps a src block in =div.org-preview-tabs= when there is
 something to render: a markup language pandoc reads (=markdown=, =md=,
-=gfm=, =org=, =asciidoc=, =adoc=, =rst=) or =mermaid=. The wrapper holds a
+=gfm=, =org=, =asciidoc=, =adoc=, =rst=), =mermaid= or =d2=. The wrapper holds a
 tab bar, =div.org-preview-preview= and =div.org-preview-code= with the
 block as pandoc writes it. For markup the filter renders the preview
 itself with =pandoc.read=, in the same pandoc run. A format this pandoc
 cannot read leaves the block as it is. For Mermaid the preview pane holds
 the block once more, and the client draws it there; its copy on the code
-tab stays code.
+tab stays code. For d2 the copy in the preview pane carries the SHA1 of
+the source as =data-d2=.
 
 A snippet is an example, not part of the document. The filter clears the
 ids of its headings and marks them =unlisted=, so they stay out of the TOC
@@ -348,10 +354,45 @@ is gone when its block is removed.
 | succeeds | SVG                      | new SVG                    |
 | fails    | source text, error above | last good SVG, error above |
 
+** d2 rendering
+
+d2 runs in Neovim, not in the page. The filter writes each d2 block's source
+to =<sha1>.d2= in the cache, =stdpath("cache")/org-preview/d2/<pid>/=, which
+=backends.lua= passes to pandoc as =ORG_PREVIEW_D2_DIR=. =start()= creates
+the cache and =stop()= removes it.
+
+The page asks =boards.json= for its effective scheme. The first request
+queues a run; later ones while it waits or runs get 202 too. One run
+renders every board: d2 writes one file, or a folder with =index.svg= for
+Root and a file or folder per child board. Success counts only by exit
+status; the output then moves to =<sha1>-<scheme>/= with =boards.json=,
+an error to =<sha1>-<scheme>.err=. Either way a =d2= SSE event with hash
+and scheme, not replayed, tells the page to ask again.
+
+The flags come from the diagram's =vars.d2-config=: no =layout-engine=
+means =--layout=tala --tala-seeds=1=; the theme is =theme-id= (light) or
+=dark-theme-id= (dark), else 0 and 200. =--dark-theme= always repeats
+=--theme=: a =dark-theme-id= would otherwise put a =prefers-color-scheme=
+rule into the SVG that follows the OS instead of the page. =--bundle=false=
+leaves icon URLs to the browser, so d2 never goes to the network.
+
+=boards.json= lists ={path, parent, kind, name}=, Root first. The files say
+which boards exist; kind and the order of steps come from a parse of the
+source, since d2 names a kind folder only where a board has children of
+several kinds, and its folders are alphabetical.
+
+=renderD2= shows the board in =data-board= of the tabs wrapper, or its
+nearest ancestor still there, else Root. A diagram with more than one board
+gets =nav.org-preview-boards= inside the =pre=: breadcrumb, layers and
+scenarios, stepper. A click on an =<a>= in the SVG is resolved against the
+current board's file; a board path selects that board, =http=, =https= and
+=mailto= open in a new tab, anything else does nothing. An =<image>= that
+fails to load becomes a dashed frame with its URL as =<title>=.
+
 ** Fullscreen overlay
 
-A click on a rendered diagram (a =pre.mermaid= with an =svg= child, not on
-a link inside it) opens a copy of the SVG in =<dialog
+A click on a rendered diagram (a =pre.mermaid= or =pre.d2= with an =svg=
+child, not on a link or the board navigation inside it) opens a copy of the SVG in =<dialog
 id="org-preview-overlay">=. The dialog sits after =<main>=, so morphdom
 never patches or removes it. The copy is a snapshot taken on open: live
 updates change the diagram in the page but leave an open view alone.
@@ -361,7 +402,11 @@ updates change the diagram in the page but leave an open view alone.
 - A drag with the primary button pans. Each move applies the step since the
   last event, so zooming mid-drag holds the position.
 - /Fit/ restores the initial =viewBox=. /Download SVG/ saves the diagram as
-  rendered in the page, named =diagram-<n>.svg= by its position.
+  rendered in the page, named =diagram-<n>.svg= by its position; a d2 board
+  other than Root adds its path, =/= as =-=.
+- A d2 view carries the board navigation in its bar. A board change there,
+  by button, link or the arrow keys through the steps, changes the block
+  too and fits the new board.
 - /Close/, Esc or a click on the backdrop closes the view. A drag that
   starts on the stage and ends on the backdrop does not close it.
 
@@ -569,8 +614,9 @@ reloaded text. =FileChangedShellPost= covers a reload after the file was
 written outside Neovim.
 
 =stop()= stops and closes both timers, deletes both augroups, closes every SSE
-client and the listening socket, and clears the buffer, backend, fragment,
-last error, pending reveal and the sync state. The remembered port
+client and the listening socket, removes the d2 cache with its queued runs,
+and clears the buffer, backend, fragment, last error, pending reveal and the
+sync state. The remembered port
 survives, and so do the Mermaid style, follow and sync switches. A render still in flight
 finds =server.running()= false and publishes nothing.
 

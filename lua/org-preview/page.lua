@@ -13,7 +13,8 @@
 -- still showing the old output until the renderer replaces it.
 --
 -- A click on a rendered diagram opens a copy of it in a <dialog> after
--- <main>, out of morphdom's reach, with zoom, pan and SVG download.
+-- <main>, out of morphdom's reach, with zoom, pan and SVG download. A d2
+-- diagram brings its board navigation along.
 local M = {}
 
 -- Before the configured css, so a user stylesheet can override them.
@@ -29,6 +30,8 @@ const main = document.getElementById('org-preview-root');
 const SRC = 'data-org-preview-src';
 // A diagram's code tab holds a copy of its source, which stays code.
 const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';
+const D2 = 'pre.d2:not(.org-preview-code pre)';
+const DIAGRAMS = DIAGRAM + ', ' + D2;
 const scheme = document.documentElement.dataset.scheme;
 const theme = (scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'default';
 // Layout and look from the mermaid_style option, as JSON; a mermaid event
@@ -77,6 +80,156 @@ const renderDiagram = async (el, source) => {
     el.replaceChildren(...doc.body.childNodes);
   }
 };
+// d2 diagrams render on the server (d2.lua). The page asks for the
+// diagram's boards in its scheme and shows the selected board's SVG; a
+// diagram with several boards gets a board navigation above it. The
+// selection lives as data-board on the block's tabs wrapper.
+const d2Scheme = theme === 'dark' ? 'dark' : 'light';
+const d2Waiting = new Map();
+// Resolves on the next d2 event for key (hash/scheme), or after 10 s in
+// case the event stream missed it.
+const d2Done = key => new Promise(resolve => {
+  if (!d2Waiting.has(key)) d2Waiting.set(key, []);
+  d2Waiting.get(key).push(resolve);
+  setTimeout(resolve, 10000);
+});
+// Per rendered block: { base, boards, board }.
+const d2State = new WeakMap();
+const latestBoard = new WeakMap();
+const fetchBoard = async (base, path) => {
+  const res = await fetch(base + path.split('/').map(encodeURIComponent).join('/') + '.svg').catch(() => null);
+  if (!res?.ok) return null;
+  // Parsed apart from the page, so a <script> in it stays inert.
+  return new DOMParser().parseFromString(await res.text(), 'text/html').body.querySelector('svg');
+};
+// A board gone from the source falls back to its nearest ancestor still
+// there, else Root. Board paths are file paths: a board with children is
+// <name>/index, one without is <name>.
+const nearestBoard = (boards, path) => {
+  const have = new Set(boards.map(b => b.path));
+  const segs = (path || '').split('/').filter(s => s && s !== 'index');
+  for (let n = segs.length; n > 0; n--) {
+    const p = segs.slice(0, n).join('/');
+    if (have.has(p + '/index')) return p + '/index';
+    if (have.has(p)) return p;
+  }
+  return 'index';
+};
+// The steps a board walks with: its own, or its siblings when it is a
+// step. at is its place among them, 0 for their parent (before step 1).
+const stepsOf = (boards, path) => {
+  const cur = boards.find(b => b.path === path);
+  const owner = cur?.kind === 'step' ? cur.parent : path;
+  const steps = boards.filter(b => b.parent === owner && b.kind === 'step');
+  return { owner, steps, at: steps.findIndex(b => b.path === path) + 1 };
+};
+const stepTarget = (boards, path, delta) => {
+  const { owner, steps, at } = stepsOf(boards, path);
+  const to = at + delta;
+  if (!steps.length || to < 0 || to > steps.length) return null;
+  return to === 0 ? owner : steps[to - 1].path;
+};
+const boardButton = (path, label) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.board = path ?? '';
+  b.textContent = label;
+  return b;
+};
+// Breadcrumb from Root, the layers and scenarios below the board, and a
+// stepper through its steps. Buttons carry the board they select.
+const boardNav = (boards, path) => {
+  const byPath = new Map(boards.map(b => [b.path, b]));
+  const label = b => b.parent == null ? 'Root' : b.name ?? b.path;
+  const nav = document.createElement('nav');
+  nav.className = 'org-preview-boards';
+  nav.setAttribute('aria-label', 'Boards');
+  const crumbs = document.createElement('span');
+  crumbs.className = 'org-preview-board-crumbs';
+  const chain = [];
+  for (let b = byPath.get(path); b; b = byPath.get(b.parent)) chain.unshift(b);
+  chain.forEach((b, i) => {
+    if (i) crumbs.append(' › ');
+    if (b.path !== path) return crumbs.append(boardButton(b.path, label(b)));
+    const here = document.createElement('strong');
+    here.textContent = label(b);
+    here.setAttribute('aria-current', 'true');
+    crumbs.append(here);
+  });
+  nav.append(crumbs);
+  // Spread over lines: two closing brackets in a row would end the Lua string.
+  const groups = [
+    ['layer', 'Layers'],
+    ['scenario', 'Scenarios'],
+    [null, 'Boards'],
+  ];
+  for (const [kind, title] of groups) {
+    const kids = boards.filter(b => b.parent === path && (b.kind ?? null) === kind);
+    if (!kids.length) continue;
+    const group = document.createElement('span');
+    group.className = 'org-preview-board-group';
+    group.append(title + ':', ...kids.map(b => boardButton(b.path, label(b))));
+    nav.append(group);
+  }
+  const { steps, at } = stepsOf(boards, path);
+  if (steps.length) {
+    const stepper = document.createElement('span');
+    stepper.className = 'org-preview-stepper';
+    const back = boardButton(stepTarget(boards, path, -1), '‹');
+    const next = boardButton(stepTarget(boards, path, 1), '›');
+    back.setAttribute('aria-label', 'Previous step');
+    next.setAttribute('aria-label', 'Next step');
+    back.disabled = at === 0;
+    next.disabled = at === steps.length;
+    const where = document.createElement('span');
+    where.textContent = at ? 'Step ' + at + '/' + steps.length + ' · ' + steps[at - 1].name : steps.length + ' steps';
+    stepper.append(back, where, next);
+    nav.append(stepper);
+  }
+  return nav;
+};
+const showD2 = (el, svg) => {
+  const { boards, board } = d2State.get(el);
+  el.replaceChildren(...(boards.length > 1 ? [boardNav(boards, board)] : []), svg);
+};
+// Like renderDiagram: the previous output stays until the new one is
+// there, and an error shows above it.
+const renderD2 = async (el, source) => {
+  const id = 'org-preview-diagram-' + ++diagramSeq;
+  latestDiagram.set(el, id);
+  const current = () => latestDiagram.get(el) === id;
+  const key = source.dataset.d2 + '/' + d2Scheme;
+  const base = '/d2/' + key + '/';
+  let res;
+  for (;;) {
+    const done = d2Done(key);
+    res = await fetch(base + 'boards.json').catch(() => null);
+    if (!current() || res?.status !== 202) break;
+    await done;
+  }
+  if (!current()) return;
+  let boards, board, svg, error;
+  if (res?.ok) {
+    boards = await res.json();
+    board = nearestBoard(boards, el.closest('.org-preview-tabs')?.dataset.board);
+    svg = await fetchBoard(base, board);
+    if (!svg) error = 'd2: cannot load board ' + board;
+  } else {
+    error = res ? await res.text() : 'd2: the preview server did not answer';
+  }
+  if (!current()) return;
+  el.querySelector(':scope > .org-preview-diagram-error')?.remove();
+  if (error) {
+    const msg = document.createElement('div');
+    msg.className = 'org-preview-diagram-error';
+    msg.textContent = error;
+    return el.prepend(msg);
+  }
+  d2State.set(el, { base, boards, board });
+  const tabs = el.closest('.org-preview-tabs');
+  if (tabs) tabs.dataset.board = board;
+  showD2(el, svg);
+};
 // render(el, source) rewrites el's contents from source, the backend's node
 // (detached). el still shows its previous output while render runs, so a
 // renderer may keep it when the new source fails.
@@ -89,6 +242,7 @@ const renderers = [
     }),
   },
   { selector: DIAGRAM, render: renderDiagram },
+  { selector: D2, render: renderD2 },
 ];
 const rendererFor = node => renderers.find(r => node.matches(r.selector));
 const render = (el, source) => {
@@ -125,16 +279,23 @@ es.onmessage = e => {
       // The backend never emits `open`; keep what the reader toggled.
       if (from.tagName === 'DETAILS') to.open = from.open;
       // Same for the tab and the wrapping a block with tabs shows.
-      if (from.classList.contains('org-preview-tabs')) Object.assign(to.dataset, {
-        tab: from.dataset.tab,
-        wrap: from.dataset.wrap,
-      });
+      if (from.classList.contains('org-preview-tabs')) {
+        Object.assign(to.dataset, { tab: from.dataset.tab, wrap: from.dataset.wrap });
+        if (from.dataset.board) to.dataset.board = from.dataset.board;
+      }
       return true;
     },
   });
   for (const [el, source] of changed) render(el, source);
   renderNew();
 };
+// A d2 run ended: the blocks waiting for it ask again.
+es.addEventListener('d2', e => {
+  const { hash, scheme } = JSON.parse(e.data);
+  const key = hash + '/' + scheme;
+  for (const resolve of d2Waiting.get(key) ?? []) resolve();
+  d2Waiting.delete(key);
+});
 // Re-renders every diagram from its stored source in the new style. The
 // server replays the current style on connect, which a fresh page has.
 es.addEventListener('mermaid', e => {
@@ -376,18 +537,78 @@ tocToggle.addEventListener('click', () =>
 // the download is the diagram as rendered.
 const overlay = document.getElementById('org-preview-overlay');
 const stage = overlay.querySelector('.org-preview-overlay-stage');
+const overlayBoards = overlay.querySelector('.org-preview-overlay-boards');
 let view = null;
 const showBox = () => view.svg.setAttribute('viewBox', view.box.join(' '));
-const openDiagram = (svg, name) => {
+// d2: the block the view shows a board of; its board navigation goes into
+// the dialog's bar. Opening again while open swaps the board and fits it.
+const openDiagram = (svg, name, d2) => {
   const copy = svg.cloneNode(true);
   copy.removeAttribute('style');
+  // d2 pins its drawing to the top left; the view centres it.
+  copy.removeAttribute('preserveAspectRatio');
+  if (!copy.getAttribute('viewBox')) {
+    copy.setAttribute('viewBox', '0 0 ' + (parseFloat(svg.getAttribute('width')) || 0) + ' '
+      + (parseFloat(svg.getAttribute('height')) || 0));
+  }
   const { x, y, width, height } = copy.viewBox.baseVal;
-  view = { svg: copy, fit: [x, y, width, height], box: [x, y, width, height], name,
+  view = { svg: copy, fit: [x, y, width, height], box: [x, y, width, height], name, d2,
            file: new XMLSerializer().serializeToString(svg) };
   showBox();
   stage.replaceChildren(copy);
-  overlay.showModal();
+  const st = d2 && d2State.get(d2);
+  overlayBoards.replaceChildren(...(st?.boards.length > 1 ? [boardNav(st.boards, st.board)] : []));
+  if (!overlay.open) overlay.showModal();
 };
+// diagram-<n>.svg, n counting the page's diagrams in order; a d2 board
+// other than Root adds its path.
+const diagramName = pre => {
+  const n = [...main.querySelectorAll(DIAGRAMS)].indexOf(pre) + 1;
+  const board = d2State.get(pre)?.board;
+  return 'diagram-' + n + (board && board !== 'index' ? '-' + board.replace(/\//g, '-') : '') + '.svg';
+};
+// Shows another board of a d2 block, and in the open view if it shows
+// that block.
+const selectBoard = async (el, path) => {
+  const st = d2State.get(el);
+  if (!st || !path) return;
+  const seq = ++diagramSeq;
+  latestBoard.set(el, seq);
+  const svg = await fetchBoard(st.base, path);
+  if (latestBoard.get(el) !== seq || !svg || d2State.get(el) !== st) return;
+  st.board = path;
+  const tabs = el.closest('.org-preview-tabs');
+  if (tabs) tabs.dataset.board = path;
+  showD2(el, svg);
+  if (view?.d2 === el) openDiagram(svg, diagramName(el), el);
+};
+// A link in a d2 diagram: one to a board of it is resolved against the
+// current board's file and selects that board; http, https and mailto open
+// in a new tab; anything else does nothing.
+const followD2Link = (el, a) => {
+  const st = d2State.get(el);
+  const href = a.getAttribute('href') ?? a.getAttribute('xlink:href');
+  if (!st || !href) return;
+  const origin = 'http://d2.invalid';
+  let url;
+  try { url = new URL(href, origin + '/' + st.board + '.svg'); } catch { return; }
+  if (url.origin === origin) {
+    const path = decodeURIComponent(url.pathname.slice(1)).replace(/\.svg$/, '');
+    if (st.boards.some(b => b.path === path)) selectBoard(el, path);
+  } else if (['http:', 'https:', 'mailto:'].includes(url.protocol)) {
+    open(url.href, '_blank', 'noopener');
+  }
+};
+main.addEventListener('click', e => {
+  const el = e.target.closest(D2);
+  if (!el || !d2State.has(el)) return;
+  const button = e.target.closest('.org-preview-boards button');
+  if (button) return selectBoard(el, button.dataset.board);
+  const a = e.target.closest('a');
+  if (!a) return;
+  e.preventDefault();
+  followD2Link(el, a);
+});
 // A block with tabs (from the pandoc filter) shows the tab its data-tab
 // names; the wrap button flips data-wrap. org.css does the rest.
 main.addEventListener('click', e => {
@@ -398,16 +619,25 @@ main.addEventListener('click', e => {
   else block.dataset.wrap = block.dataset.wrap === 'on' ? 'off' : 'on';
 });
 main.addEventListener('click', e => {
-  if (e.target.closest('a')) return;
-  const pre = e.target.closest(DIAGRAM);
+  if (e.target.closest('a, .org-preview-boards')) return;
+  const pre = e.target.closest(DIAGRAMS);
   const svg = pre?.querySelector(':scope > svg');
   if (!svg) return;
-  const n = [...main.querySelectorAll(DIAGRAM)].indexOf(pre) + 1;
-  openDiagram(svg, 'diagram-' + n + '.svg');
+  openDiagram(svg, diagramName(pre), pre.matches(D2) ? pre : undefined);
 });
 overlay.addEventListener('close', () => {
   stage.replaceChildren();
+  overlayBoards.replaceChildren();
   view = null;
+});
+// Left and right walk a d2 view through its steps.
+overlay.addEventListener('keydown', e => {
+  if (!view?.d2 || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  const st = d2State.get(view.d2);
+  const to = st && stepTarget(st.boards, st.board, e.key === 'ArrowLeft' ? -1 : 1);
+  if (!to) return;
+  e.preventDefault();
+  selectBoard(view.d2, to);
 });
 // The dialog itself is hit only on its ::backdrop. A drag that ends there
 // started on the stage and must not close the view.
@@ -417,6 +647,14 @@ overlay.addEventListener('click', e => {
   if (e.target === overlay) {
     if (pressedBackdrop) overlay.close();
     return;
+  }
+  const board = e.target.closest('.org-preview-boards button');
+  if (board) return view?.d2 && selectBoard(view.d2, board.dataset.board);
+  const link = view?.d2 && (pressedLink ?? e.target.closest('.org-preview-overlay-stage a'));
+  pressedLink = null;
+  if (link) {
+    e.preventDefault();
+    return followD2Link(view.d2, link);
   }
   const action = e.target.closest('button')?.dataset.action;
   if (action === 'close') overlay.close();
@@ -433,6 +671,25 @@ overlay.addEventListener('click', e => {
     setTimeout(() => URL.revokeObjectURL(a.href), 40000);
   }
 });
+// An icon URL in a d2 diagram that does not load (offline, gone) becomes
+// a dashed frame of its size, with the URL as its tooltip. error does not
+// bubble, so the listener catches it on the way down.
+addEventListener('error', e => {
+  const img = e.target;
+  if (!(img instanceof SVGImageElement) || !img.closest('pre.d2, .org-preview-overlay-stage')) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const frame = document.createElementNS(ns, 'g');
+  const title = document.createElementNS(ns, 'title');
+  title.textContent = img.getAttribute('href') ?? img.getAttribute('xlink:href') ?? '';
+  const rect = document.createElementNS(ns, 'rect');
+  for (const name of ['x', 'y', 'width', 'height', 'transform']) {
+    const value = img.getAttribute(name);
+    if (value !== null) rect.setAttribute(name, value);
+  }
+  rect.setAttribute('class', 'org-preview-icon-missing');
+  frame.append(title, rect);
+  img.replaceWith(frame);
+}, true);
 // Zooms around the cursor: the point under it keeps its place.
 stage.addEventListener('wheel', e => {
   e.preventDefault();
@@ -444,14 +701,19 @@ stage.addEventListener('wheel', e => {
   view.box = [at.x - (at.x - x) / k, at.y - (at.y - y) / k, w / k, h / k];
   showBox();
 }, { passive: false });
+// The pointer capture below sends the click to the stage, so a link in a
+// d2 view is remembered here and followed on click unless it was dragged.
+let pressedLink = null;
 stage.addEventListener('pointerdown', e => {
   if (e.button !== 0 || !view) return;
+  pressedLink = view.d2 ? e.target.closest('a') : null;
   let last = e;
   stage.setPointerCapture(e.pointerId);
   // Moves by the step since the last event, so a zoom mid-drag holds.
   const move = m => {
     // Esc may close the view mid-drag; a second finger does not pan.
     if (!view || m.pointerId !== e.pointerId) return;
+    if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 3) pressedLink = null;
     const scale = view.svg.getScreenCTM().a;
     const [x, y, w, h] = view.box;
     view.box = [x - (m.clientX - last.clientX) / scale, y - (m.clientY - last.clientY) / scale, w, h];
@@ -493,6 +755,7 @@ local cursor_marker = [[
 local overlay = [[
 <dialog id="org-preview-overlay" aria-label="Diagram">
 <div class="org-preview-overlay-bar">
+<div class="org-preview-overlay-boards"></div>
 <button type="button" data-action="fit">Fit</button>
 <button type="button" data-action="download">Download SVG</button>
 <button type="button" data-action="close">Close</button>

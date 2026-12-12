@@ -1,0 +1,39 @@
+#!/bin/sh
+# Fake d2 for the tests: logs each call to $FAKE_D2_LOG and writes small
+# SVGs. Markers in the source pick the behaviour: BOARDS writes a board
+# tree, FAIL fails, GATE waits until the file $FAKE_D2_GATE exists, HANG
+# hangs. The last argument is the output.
+if [ "$1" = --version ]; then
+  echo v0.10.0
+  exit 0
+fi
+for out; do :; done
+src=$(cat)
+log=${FAKE_D2_LOG:-/dev/null}
+printf 'start %s %s cwd=%s args=%s\n' "$$" "$(date +%s.%N)" "$PWD" "$*" >>"$log"
+# exec, so the timeout's signal reaches the sleep itself.
+case $src in *HANG*) exec sleep 60 ;; esac
+case $src in *GATE*)
+  while [ ! -e "$FAKE_D2_GATE" ]; do sleep 0.05; done
+  ;;
+esac
+case $src in
+*FAIL*)
+  echo "err: fake failure" >&2
+  printf 'end %s %s\n' "$$" "$(date +%s.%N)" >>"$log"
+  exit 1
+  ;;
+esac
+svg() { printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">%s</svg>\n' "$2" >"$1"; }
+case $src in
+*BOARDS*)
+  dir=${out%.svg}
+  mkdir -p "$dir/layers" "$dir/steps"
+  svg "$dir/index.svg" '<a href="layers/a.svg"><text>root</text></a>'
+  svg "$dir/layers/a.svg" '<text>a</text>'
+  svg "$dir/steps/s1.svg" '<text>s1</text>'
+  svg "$dir/steps/s2.svg" '<text>s2</text>'
+  ;;
+*) svg "$out" '<text>fake</text>' ;;
+esac
+printf 'end %s %s\n' "$$" "$(date +%s.%N)" >>"$log"

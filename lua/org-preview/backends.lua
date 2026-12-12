@@ -7,7 +7,10 @@
 --   render function(lines, cb)  optional; overrides cmd for non-CLI backends
 --   defuse function(line, n, problem)  optional; the line rewritten as plain
 --          text, for a line cmd cannot read (see run); problem as in run
+--   env    table   optional; environment variables added for cmd
 local M = {}
+
+local d2 = require("org-preview.d2")
 
 local plugin_root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))))
 
@@ -124,6 +127,8 @@ M.builtin = {
     -- where they stand, so a ^: option in the file takes over after it.
     -- filters/org-preview.lua repeats this for org src blocks.
     prelude = { "#+OPTIONS: ^:{}" },
+    -- Where filters/org-preview.lua leaves the source of d2 blocks.
+    env = { ORG_PREVIEW_D2_DIR = d2.dir },
     -- defuse(line_text, line_number, problem): the line rewritten so the
     -- reader takes it as plain text, keeping its heading or list marker.
     defuse = defuse_org,
@@ -145,7 +150,7 @@ local function exec(backend, lines, cwd, done)
   local ok, err = pcall(
     vim.system,
     backend.cmd,
-    { stdin = input, text = true, cwd = cwd },
+    { stdin = input, text = true, cwd = cwd, env = backend.env },
     vim.schedule_wrap(function(r)
       if r.code ~= 0 then
         return done(nil, ("%s exited %d: %s"):format(backend.cmd[1], r.code, r.stderr or ""), r.stderr or "")

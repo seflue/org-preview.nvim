@@ -15,6 +15,8 @@
   - Neovim ≥ 0.10 (=vim.system=, =vim.uv=, =vim.ui.open=). Developed and
     tested on 0.12.
   - =pandoc= in =$PATH=.
+  - Optional: =d2= ≥ 0.9.0 in =$PATH= for =d2= blocks. Without it a =d2=
+    block shows its source under the notice "d2 not installed".
 
 * Installation
 
@@ -138,9 +140,25 @@
   a diagram opens a copy of it fullscreen: the mouse wheel zooms, dragging
   pans, =Fit= resets the view, =Download SVG= saves it, =Esc= closes. The
   copy is taken on open; live updates change the page behind it, and
-  reopening shows the current diagram. A src block in =markdown= (also
-  =md=, =gfm=), =org=, =asciidoc= (=adoc=) or =rst=, and a =mermaid=
-  block, shows on two tabs: =Preview= renders it, =Code= shows the source,
+  reopening shows the current diagram.
+
+  A =#+begin_src d2= block (a =d2= fence in markdown) is rendered by the
+  =d2= CLI in Neovim, in the directory of the file, so imports and local
+  images resolve next to it. Without a =layout-engine= in the diagram's
+  =d2-config= it uses TALA with a fixed seed; without a =theme-id= it uses
+  theme 0 on a light page and 200 on a dark one. What the =d2-config= sets
+  wins. A diagram with layers, scenarios or steps shows a navigation above
+  it: a breadcrumb from Root, the layers and scenarios of the current
+  board, and a stepper through its steps. The fullscreen view carries the
+  same navigation, and the arrow keys walk the steps there. A link in the
+  diagram to one of its boards switches to it; =http=, =https= and =mailto=
+  links open in a new tab. Icon URLs are loaded by the browser; one that
+  does not load shows as a dashed frame with the URL as its tooltip. On a
+  d2 error the message shows above the last good diagram. A render stops
+  after 30 s; at most two run at once.
+
+  A src block in =markdown= (also =md=, =gfm=), =org=, =asciidoc= (=adoc=)
+  or =rst=, and a =mermaid= or =d2= block, shows on two tabs: =Preview= renders it, =Code= shows the source,
   where =Wrap= switches line wrapping. Headings in such a snippet stay out
   of the table of contents, and raw HTML in it shows as code. The chosen
   tab and wrapping survive live updates, not a reload. Checkboxes

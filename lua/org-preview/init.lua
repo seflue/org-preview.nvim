@@ -1,5 +1,6 @@
 local asset = require("org-preview.asset")
 local backends = require("org-preview.backends")
+local d2 = require("org-preview.d2")
 local links = require("org-preview.links")
 local orgmode = require("org-preview.orgmode")
 local page = require("org-preview.page")
@@ -343,6 +344,20 @@ local function handle(path)
   local dir, name = path:match("^/(%a+)/(.+)$")
   if dir == "vendor" or dir == "style" then
     return static(dir, name)
+  end
+  local hash, scheme, rest = path:match("^/d2/(%x+)/(%l+)/(.+)$")
+  if hash and #hash == 40 and (scheme == "light" or scheme == "dark") then
+    if rest == "boards.json" then
+      local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(state.buf))
+      return d2.boards(hash, scheme, vim.fn.isdirectory(dir) == 1 and dir or nil)
+    end
+    local board = rest:match("^(.+)%.svg$")
+    if board then
+      return d2.svg(hash, scheme, (board:gsub("%%(%x%x)", function(h)
+        return string.char(tonumber(h, 16))
+      end)))
+    end
+    return nil
   end
   local query = path:match("^/asset%?(.*)")
   if query then
@@ -745,6 +760,11 @@ function M.start()
   state.fragment = ""
   state.content = ""
   state.images = {}
+  -- The page asks again once a diagram's run ends; not replayed, since a
+  -- page loaded later asks on its own.
+  d2.start(function(hash, scheme)
+    server.push({ hash = hash, scheme = scheme }, "d2", { replay = false })
+  end)
   state.augroup = vim.api.nvim_create_augroup("org-preview", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", {
     group = state.augroup,
@@ -825,6 +845,7 @@ function M.stop()
     end
   end
   server.stop()
+  d2.stop()
   state.buf = nil
   state.backend = nil
   state.fragment = ""

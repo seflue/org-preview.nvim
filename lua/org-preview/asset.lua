@@ -23,7 +23,7 @@ local mime = {
 -- preview origin, where they could read /events. The sandbox gives such a
 -- page an opaque origin and no scripts; <img> rendering is unaffected.
 -- nosniff keeps browsers from reading any /asset answer as another type.
-local image_headers = { ["Content-Security-Policy"] = "sandbox", ["X-Content-Type-Options"] = "nosniff" }
+M.image_headers = { ["Content-Security-Policy"] = "sandbox", ["X-Content-Type-Options"] = "nosniff" }
 
 local entities = { ["&amp;"] = "&", ["&lt;"] = "<", ["&gt;"] = ">", ["&quot;"] = '"', ["&#39;"] = "'" }
 
@@ -99,7 +99,7 @@ function M.serve(file, query, linked)
   local wanted = absolute(decode(p), vim.fs.dirname(file))
   -- Refuse by name first, so unlinked paths get 403 whether they exist or not.
   if not linked[wanted] then
-    return "forbidden", "text/plain", 403, image_headers
+    return "forbidden", "text/plain", 403, M.image_headers
   end
   local real = vim.uv.fs_realpath(wanted)
   if not real then
@@ -107,7 +107,7 @@ function M.serve(file, query, linked)
   end
   local ctype = mime[(real:match("%.(%w+)$") or ""):lower()]
   if not ctype then
-    return "forbidden", "text/plain", 403, image_headers
+    return "forbidden", "text/plain", 403, M.image_headers
   end
   local stat = vim.uv.fs_stat(real)
   local f = stat and stat.type == "file" and io.open(real, "rb")
@@ -116,7 +116,7 @@ function M.serve(file, query, linked)
   end
   local body = f:read("*a")
   f:close()
-  return body, ctype, 200, image_headers
+  return body, ctype, 200, M.image_headers
 end
 
 return M

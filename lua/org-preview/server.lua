@@ -19,6 +19,7 @@ local max_body = 4096
 
 local reasons = {
   [200] = "200 OK",
+  [202] = "202 Accepted",
   [400] = "400 Bad Request",
   [403] = "403 Forbidden",
   [404] = "404 Not Found",
@@ -26,6 +27,8 @@ local reasons = {
   [411] = "411 Length Required",
   [413] = "413 Content Too Large",
   [415] = "415 Unsupported Media Type",
+  [422] = "422 Unprocessable Content",
+  [503] = "503 Service Unavailable",
 }
 
 local function respond(c, status, ctype, body, headers)
@@ -203,8 +206,8 @@ local function on_request(c, buf, opts)
 end
 
 --- Start listening. handler(path) answers a GET: the body or nil for 404,
---- plus an optional content type (default HTML), status (200, 403 or 404;
---- default 200) and table of extra response headers (name -> value).
+--- plus an optional content type (default HTML), status (200, 202, 403,
+--- 404, 422 or 503; default 200) and table of extra response headers (name -> value).
 --- messages maps a message type to its handler: `POST /<type>` with a
 --- JSON object body calls it with the decoded object. It returns nothing
 --- (204) or a status and a plain-text reason.

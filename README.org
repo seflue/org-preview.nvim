@@ -11,9 +11,11 @@ rendered on every change, unsaved, and pushed to the open tab.
 - pandoc does the Org → HTML conversion (TODO keywords, tags, tables,
   footnotes, src blocks with highlighting, table of contents). Math is
   rendered with KaTeX, =#+begin_src mermaid= blocks as Mermaid diagrams,
-  citations with =--citeproc= from =#+bibliography:=. Src blocks in
-  Markdown, Org, AsciiDoc or reStructuredText and Mermaid blocks show
-  rendered, with the code on a second tab.
+  =#+begin_src d2= blocks with the =d2= CLI, citations with =--citeproc=
+  from =#+bibliography:=. Src blocks in Markdown, Org, AsciiDoc or
+  reStructuredText, Mermaid and d2 blocks show rendered, with the code on a
+  second tab. A d2 diagram with layers, scenarios or steps gets a board
+  navigation with a stepper.
 - A bundled Org stylesheet styles TODO/DONE, priorities, tags and special
   blocks (=#+begin_note= etc.) as callouts and follows the OS light/dark
   setting, code highlighting included. It comes in eight themes (VitePress
@@ -30,6 +32,7 @@ rendered on every change, unsaved, and pushed to the open tab.
 - Neovim ≥ 0.10 (=vim.system=, =vim.uv=, =vim.ui.open=); developed and
   tested on 0.12
 - =pandoc= in =$PATH=
+- optional: =d2= ≥ 0.9.0 in =$PATH= for =d2= blocks
 
 * Install
 
@@ -106,7 +109,8 @@ require("org-preview").setup({
 
 Run =just= for the menu: =just test= (mini.test, clones mini.nvim into
 =deps/= on first run), =just lint=, =just docs=. =mise.toml= pins the
-pandoc version the tests and CI run against; =mise install= fetches it.
+pandoc and d2 versions the tests and CI run against; =mise install= fetches
+them.
 
 Third-party browser files live in =assets/vendor/= and are pinned in
 =assets/vendor/VERSIONS=; =just vendor= fetches them again after a version

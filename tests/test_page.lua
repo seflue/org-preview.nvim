@@ -95,7 +95,7 @@ T["client switches a block's tab and wrapping, and keeps them across updates"] =
   local html = page.build({ title = "t", css = {}, fragment = "" })
   eq(html:find("e.target.closest('.org-preview-tabbar button')", 1, true) ~= nil, true)
   -- The backend always emits the defaults; the reader's choice stays.
-  eq(html:find("if (from.classList.contains('org-preview-tabs')) Object.assign(to.dataset, {", 1, true) ~= nil, true)
+  eq(html:find("Object.assign(to.dataset, { tab: from.dataset.tab, wrap: from.dataset.wrap });", 1, true) ~= nil, true)
 end
 
 T["client reveals headings of the document, not of a previewed snippet"] = function()

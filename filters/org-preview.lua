@@ -112,10 +112,45 @@ local function tabs(preview, code)
   }, pandoc.Attr("", { "org-preview-tabs" }, { { "data-tab", "preview" }, { "data-wrap", "on" } }))
 end
 
+-- d2 diagrams render on the server (lua/org-preview/d2.lua), from the
+-- source this filter leaves in ORG_PREVIEW_D2_DIR, named by its SHA1. The
+-- preview pane's block carries that hash as data-d2. Without the variable
+-- nothing is written and the page still gets the block.
+local d2_dir = os.getenv("ORG_PREVIEW_D2_DIR")
+math.randomseed(os.time())
+
+local function keep_d2_source(hash, text)
+  if not d2_dir then
+    return
+  end
+  local path = d2_dir .. "/" .. hash .. ".d2"
+  local f = io.open(path, "rb")
+  if f then
+    f:close()
+    return
+  end
+  -- Renamed into place, so d2 never reads a half-written file.
+  local tmp = path .. ".tmp" .. math.random(1, 1000000000)
+  f = io.open(tmp, "wb")
+  if not f then
+    return
+  end
+  f:write(text)
+  f:close()
+  os.rename(tmp, path)
+end
+
 function CodeBlock(block)
   -- The page draws the diagram from the block on the preview tab.
   if block.classes[1] == "mermaid" then
     return tabs({ block }, block)
+  end
+  if block.classes[1] == "d2" then
+    local hash = pandoc.utils.sha1(block.text)
+    keep_d2_source(hash, block.text)
+    local diagram = block:clone()
+    diagram.attributes.d2 = hash
+    return tabs({ diagram }, block)
   end
   local reader = readers[block.classes[1]]
   if not reader then
