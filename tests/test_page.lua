@@ -62,11 +62,10 @@ end
 
 T["build hands the mermaid style to the client"] = function()
   local classic = page.build({ title = "t", css = {}, fragment = "", mermaid_style = "classic" })
-  eq(mermaid_config(classic), { layout = "dagre", look = "classic" })
-  -- modern keeps mermaid's own defaults (ELK layout, neo look).
+  eq(mermaid_config(classic), { light = "classic", dark = "classic-dark" })
   local modern = page.build({ title = "t", css = {}, fragment = "", mermaid_style = "modern" })
-  -- An object, not an array: the client spreads it into mermaid's config.
-  eq(modern:find(' data-org-preview-mermaid="{}">', 1, true) ~= nil, true)
+  eq(mermaid_config(modern), { light = "default", dark = "dark" })
+  eq(mermaid_config(page.build({ title = "t", css = {}, fragment = "" })), { light = "default", dark = "dark" })
 end
 
 T["build hands the default theme to the theme picker"] = function()
@@ -78,8 +77,9 @@ end
 T["client switches the mermaid style on a mermaid event"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "", mermaid_style = "modern" })
   eq(html:find("es.addEventListener('mermaid'", 1, true) ~= nil, true)
-  -- The style never overrides the security level.
-  eq(html:find("securityLevel: 'strict'", 1, true) > html:find("...JSON.parse(mermaidStyle)", 1, true), true)
+  -- The style only sets the theme, never the security level.
+  eq(html:find("theme: JSON.parse(mermaidStyle)[pageScheme]", 1, true) ~= nil, true)
+  eq(html:find("securityLevel: 'strict'", 1, true) ~= nil, true)
 end
 
 T["client draws diagrams, not their copies on a code tab"] = function()

@@ -242,9 +242,9 @@ The client draws each block offscreen and swaps the SVG in when it is done. If
 a newer drawing of the same block has started meanwhile, the older one is
 dropped.
 
-=mermaid_style= picks Mermaid's layout and look: dagre with the classic look, or
-ELK with the neo look. =:OrgPreviewMermaidToggle= pushes the other style to the
-page, which draws all diagrams again from their stored source.
+=mermaid_style= picks a pair of Mermaid themes, one for light and one for dark
+pages. =:OrgPreviewMermaidToggle= pushes the other pair to the page, which
+draws all diagrams again from their stored source.
 
 ** d2
 :PROPERTIES:
@@ -617,7 +617,7 @@ Messages on the SSE stream:
 |-----------+-------------------------------------------+-------------------------|
 | (no name) | The document as an HTML fragment          | yes                     |
 | =sync=    | Neovim's position, or that sync is off    | yes                     |
-| =mermaid= | Mermaid's layout and look                 | yes                     |
+| =mermaid= | The pair of Mermaid themes                | yes                     |
 | =reveal=  | Scroll to a heading after a followed link | no                      |
 | =d2=      | A run has ended, ask again                | no                      |
 

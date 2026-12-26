@@ -96,7 +96,7 @@ require("org-preview").setup({
   backend = "pandoc",   -- name of a built-in backend, or a backend table
   css = {},             -- URLs of your own stylesheets, loaded after the theme
   theme = "VitePress",  -- used until you pick another one in the browser
-  mermaid_style = "classic", -- or "modern"
+  mermaid_style = "modern", -- or "classic"
   debounce_ms = 300,
   open = true,          -- open the browser when :OrgPreview starts the server
   csl = nil,            -- citation style (.csl) for pandoc; nil = Chicago author-date

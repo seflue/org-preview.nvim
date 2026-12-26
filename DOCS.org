@@ -243,11 +243,10 @@
     -- --csl. nil keeps pandoc's default, Chicago author-date.
     csl = nil,
 
-    -- How Mermaid diagrams are laid out and drawn. "classic" uses the
-    -- dagre layout and the classic look of earlier Mermaid versions;
-    -- "modern" keeps Mermaid 12's defaults, ELK layout and the neo look.
+    -- How Mermaid diagrams look. "modern" is the look of Mermaid 13,
+    -- "classic" the one Mermaid had before.
     -- :OrgPreviewMermaidToggle switches while the preview runs.
-    mermaid_style = "classic",
+    mermaid_style = "modern",
 
     -- Follow the active buffer: entering another Org or markdown buffer
     -- shows it in the preview. :OrgPreviewFollowToggle switches while

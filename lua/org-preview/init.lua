@@ -17,7 +17,7 @@ M.defaults = {
   debounce_ms = 300,
   open = true, -- open the browser via vim.ui.open when the server starts
   csl = nil, -- citation style file for the pandoc backend; nil = Chicago author-date
-  mermaid_style = "classic", -- "classic" (dagre, classic look) or "modern" (ELK layout, neo look)
+  mermaid_style = "modern", -- "modern" (Mermaid 13's look) or "classic" (the look up to Mermaid 12)
   theme = "VitePress", -- the page's look until the reader picks another one in the sidebar
   follow = true, -- the preview follows the active org or markdown buffer
   sync = true, -- cursor and scroll position are shared between Neovim and the page

@@ -8,6 +8,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Mermaid diagrams use Mermaid 13 and its new look. Set
+  `mermaid_style = "classic"` to keep the old one.
+
+### Removed
+
+- Mermaid diagrams no longer support the ELK layout or `$$` math in labels.
+  Mermaid 13 moved both to separate packages.
+
 ## [0.2.1] - 2026-12-27
 
 ### Fixed

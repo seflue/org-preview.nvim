@@ -33,20 +33,19 @@ const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';
 const D2 = 'pre.d2:not(.org-preview-code pre)';
 const DIAGRAMS = DIAGRAM + ', ' + D2;
 const scheme = document.documentElement.dataset.scheme;
-const theme = (scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'default';
-// Layout and look from the mermaid_style option, as JSON; a mermaid event
-// replaces it while the page is open.
+const pageScheme = (scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+// Mermaid's themes for a light and a dark page from the mermaid_style option,
+// as JSON; a mermaid event replaces it while the page is open.
 let mermaidStyle = document.body.dataset.orgPreviewMermaid;
 // Diagrams render only through renderDiagram, never through mermaid's own
 // scan for .mermaid nodes. initialize() starts from mermaid's defaults on
 // every call, so a style switch leaves nothing of the previous one behind.
 const initMermaid = () => mermaid.initialize({
-  ...JSON.parse(mermaidStyle),
   startOnLoad: false,
   // Sanitised labels, no click handlers: the previewed file may be foreign.
   securityLevel: 'strict',
   suppressErrorRendering: true,
-  theme,
+  theme: JSON.parse(mermaidStyle)[pageScheme],
 });
 initMermaid();
 let diagramSeq = 0;
@@ -84,7 +83,7 @@ const renderDiagram = async (el, source) => {
 // diagram's boards in its scheme and shows the selected board's SVG; a
 // diagram with several boards gets a board navigation above it. The
 // selection lives as data-board on the block's tabs wrapper.
-const d2Scheme = theme === 'dark' ? 'dark' : 'light';
+const d2Scheme = pageScheme;
 const d2Waiting = new Map();
 // Resolves on the next d2 event for key (hash/scheme), or after 10 s in
 // case the event stream missed it.
@@ -635,7 +634,8 @@ const showBox = () => view.svg.setAttribute('viewBox', view.box.join(' '));
 // the dialog's bar. Opening again while open swaps the board and fits it.
 const openDiagram = (svg, name, d2) => {
   const copy = svg.cloneNode(true);
-  copy.removeAttribute('style');
+  // Only the size limit: mermaid keeps the diagram's colours in style too.
+  copy.style.removeProperty('max-width');
   // d2 pins its drawing to the top left; the view centres it.
   copy.removeAttribute('preserveAspectRatio');
   if (!copy.getAttribute('viewBox')) {
@@ -913,12 +913,11 @@ M.themes = {
   "Modus sans",
 }
 
--- Values for the mermaid_style option: the layout and look they set in
--- mermaid's config. modern sets nothing and keeps mermaid 12's defaults,
--- ELK layout and neo look.
+-- Values for the mermaid_style option: the mermaid theme they use on a light
+-- and on a dark page. classic is the look mermaid had up to version 12.
 M.mermaid_styles = {
-  modern = vim.empty_dict(),
-  classic = { layout = "dagre", look = "classic" },
+  modern = { light = "default", dark = "dark" },
+  classic = { light = "classic", dark = "classic-dark" },
 }
 
 ---@param opts { title: string, css: string[], fragment: string, mermaid_style?: string, theme?: string }
@@ -936,7 +935,7 @@ function M.build(opts)
     "</head>",
     ('<body class="org-preview-toc-sidebar" data-org-preview-theme="%s" data-org-preview-mermaid="%s">'):format(
       M.escape(opts.theme or M.themes[1]),
-      M.escape(vim.json.encode(M.mermaid_styles[opts.mermaid_style or "classic"]))
+      M.escape(vim.json.encode(M.mermaid_styles[opts.mermaid_style or "modern"]))
     ),
     '<main id="org-preview-root">',
     opts.fragment,
