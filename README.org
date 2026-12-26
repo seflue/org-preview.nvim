@@ -2,8 +2,14 @@
 
 [[https://github.com/seflue/org-preview.nvim/actions/workflows/test.yml][https://github.com/seflue/org-preview.nvim/actions/workflows/test.yml/badge.svg]]
 
-Live browser preview for [[https://orgmode.org][Org]] files in Neovim. The current buffer is
-rendered on every change, unsaved, and pushed to the open tab.
+Live browser preview for [[https://orgmode.org][Org-mode]] and Markdown files in Neovim.
+Renders Mermaid and D2 diagrams and LaTeX math.
+
+The preview updates as you type and scrolls along with the buffer. Scroll
+the preview, and Neovim follows. Move the cursor in Neovim by selecting
+text in the preview.
+
+Companion plugin to [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]] (not required).
 
 - No Node, no Python: the HTTP server is pure Lua on =vim.uv=, updates go
   out as Server-Sent Events, the page patches only the changed nodes and
@@ -25,7 +31,10 @@ rendered on every change, unsaved, and pushed to the open tab.
   URLs, empty by default.
 - All page scripts, stylesheets and fonts of the plugin are bundled; the
   preview works offline except for the configured stylesheet URLs.
+- Markdown is read as GitHub markdown. Scroll sync is coarser there: it
+  goes by headings, in Org files also by the words of the line.
 - Converters are pluggable: a backend is a command reading Org on stdin.
+  Markdown needs the built-in pandoc backend.
 
 * Requirements
 
@@ -33,6 +42,7 @@ rendered on every change, unsaved, and pushed to the open tab.
   tested on 0.12
 - =pandoc= in =$PATH=
 - optional: =d2= ≥ 0.9.0 in =$PATH= for =d2= blocks
+- optional: [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]] to follow =id:= links
 
 * Install
 
@@ -41,7 +51,7 @@ rendered on every change, unsaved, and pushed to the open tab.
 #+begin_src lua
 {
   "seflue/org-preview.nvim",
-  ft = "org",
+  ft = { "org", "markdown" },
   cmd = {
     "OrgPreview",
     "OrgPreviewToggle",
