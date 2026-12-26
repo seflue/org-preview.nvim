@@ -54,9 +54,12 @@
   const root = document.documentElement;
   let state = {};
   try { state = JSON.parse(localStorage.getItem("org-preview-theme") || "{}"); } catch (e) {}
-  if (!presets[state.preset]) state = { preset: document.body.dataset.orgPreviewTheme, scheme: "System", adv: {} };
+  // No preset in the state until the reader picks one: apply() stores the
+  // state on every load, and a stored preset wins over the theme option.
+  const preset = () => (presets[state.preset] ? state.preset : document.body.dataset.orgPreviewTheme);
+  state.scheme = state.scheme || "System";
   state.adv = state.adv || {};
-  const value = () => ({ ...presets[state.preset], ...state.adv });
+  const value = () => ({ ...presets[preset()], ...state.adv });
 
   function apply() {
     const v = value(), set = (k, x) => root.style.setProperty(k, x);
@@ -91,7 +94,7 @@
   const main = el("div", { className: "rows" });
   main.append(
     el("label", { textContent: "Theme" }),
-    select(Object.keys(presets), state.preset, (p) => { state.preset = p; apply(); sync(); }),
+    select(Object.keys(presets), preset(), (p) => { state.preset = p; apply(); sync(); }),
     el("label", { textContent: "Light / dark" }),
     // Diagrams take their theme at load.
     select(["System", "Light", "Dark"], state.scheme, (s) => { state.scheme = s; apply(); location.reload(); }),

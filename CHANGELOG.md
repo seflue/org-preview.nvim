@@ -8,6 +8,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The `theme` option applies until you pick a theme in the browser. Before,
+  a later change of the option had no effect.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
