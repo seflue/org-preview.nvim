@@ -145,12 +145,13 @@ local function exec(backend, lines, cwd, done)
     lines = vim.list_extend(vim.list_slice(backend.prelude), lines)
   end
   local input = table.concat(lines, "\n") .. "\n"
+  local env = vim.tbl_extend("keep", { ORG_PREVIEW_D2_REVISION = tostring(d2.revision) }, backend.env or {})
   -- vim.system raises on spawn failure (e.g. ENOENT); report it like any
   -- other backend error instead of unwinding into the caller.
   local ok, err = pcall(
     vim.system,
     backend.cmd,
-    { stdin = input, text = true, cwd = cwd, env = backend.env },
+    { stdin = input, text = true, cwd = cwd, env = env },
     vim.schedule_wrap(function(r)
       if r.code ~= 0 then
         return done(nil, ("%s exited %d: %s"):format(backend.cmd[1], r.code, r.stderr or ""), r.stderr or "")

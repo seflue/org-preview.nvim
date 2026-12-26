@@ -781,6 +781,15 @@ function M.start()
       end
     end,
   })
+  vim.api.nvim_create_autocmd("BufWritePost", {
+    group = state.augroup,
+    pattern = "*.d2",
+    desc = "org-preview: render the diagrams that may import the saved file",
+    callback = function()
+      d2.revision = d2.revision + 1
+      schedule_render()
+    end,
+  })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = state.augroup,
     desc = "org-preview: stop on exit",

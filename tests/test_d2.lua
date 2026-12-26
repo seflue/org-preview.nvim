@@ -67,7 +67,9 @@ local function edit(lines, want)
   return body
 end
 
-local function sha1(text)
+-- The id of a d2 block with this source in a note in DIR.
+local function id_of(source)
+  local text = vim.uv.fs_realpath(DIR) .. "\n" .. source
   return vim.trim(vim.system({ "sha1sum" }, { stdin = text }):wait().stdout:match("^%x+"))
 end
 
@@ -123,7 +125,7 @@ T["a d2 block is rendered through the d2 routes"] = function()
   eq(page:find('class="org-preview-tabs"', 1, true) ~= nil, true)
   local found = hashes(page)
   -- The org reader keeps the block's last line break.
-  eq(found, { sha1("a -> b\n") })
+  eq(found, { id_of("a -> b\n") })
   local events, proc = d2_stream()
   local _, code = H.get(URL .. "d2/" .. found[1] .. "/light/boards.json")
   eq(code, 202)
@@ -339,6 +341,39 @@ T["d2 runs in the shown file's directory while another file cannot render"] = fu
   eq(vim.uv.fs_realpath(cwd), vim.uv.fs_realpath(DIR))
 end
 
+T["the same block in two directories is two diagrams"] = function()
+  local first = diagram({ "x: @part" })
+  eq(select(2, args_for(first)), vim.uv.fs_realpath(DIR))
+  vim.fn.mkdir(DIR .. "/sub")
+  vim.fn.writefile({ "* Second", "#+begin_src d2", "x: @part", "#+end_src" }, DIR .. "/sub/note.org")
+  child.cmd("edit " .. DIR .. "/sub/note.org")
+  local body
+  vim.wait(5000, function()
+    body = H.get(URL)
+    return body:find("Second", 1, true) ~= nil
+  end)
+  local second = hashes(body)[1]
+  eq(second ~= first, true)
+  eq(select(2, args_for(second)), vim.uv.fs_realpath(DIR .. "/sub"))
+end
+
+T["saving a d2 file renders the diagrams with imports again"] = function()
+  local doc = { "#+begin_src d2", "FAIL: @part", "#+end_src", "#+begin_src d2", "plain", "#+end_src" }
+  local before, plain = unpack(hashes(preview(doc, 'data-d2="')))
+  eq(select(2, boards(before)), 422)
+  child.cmd("split " .. DIR .. "/part.d2")
+  child.cmd("write")
+  local after, plain_after
+  vim.wait(5000, function()
+    after, plain_after = unpack(hashes(H.get(URL)))
+    return after ~= before
+  end)
+  eq(after ~= before, true)
+  eq(plain_after, plain)
+  boards(after)
+  eq(#calls(), 2)
+end
+
 T["the diagram's d2-config wins over the defaults"] = function()
   local hash = diagram({ "vars: {", "  d2-config: {", "    layout-engine: elk", "    theme-id: 300", "  }", "}", "a" })
   eq(vim.startswith(args_for(hash, "light"), "--bundle=false --theme=300 --dark-theme=300 - "), true)
@@ -352,7 +387,7 @@ T["d2 blocks render in markdown buffers"] = function()
   local page = preview({ "# Diagram", "", "```d2", "a -> b", "```" }, 'data-d2="', "note.md")
   local hash = hashes(page)[1]
   -- The markdown reader drops the last line break.
-  eq(hash, sha1("a -> b"))
+  eq(hash, id_of("a -> b"))
   local _, code = boards(hash)
   eq(code, 200)
 end

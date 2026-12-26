@@ -113,9 +113,13 @@ local function tabs(preview, code)
 end
 
 -- d2 diagrams render on the server (lua/org-preview/d2.lua), from the
--- source this filter leaves in ORG_PREVIEW_D2_DIR, named by its SHA1. The
--- preview pane's block carries that hash as data-d2. Without the variable
--- nothing is written and the page still gets the block.
+-- source this filter leaves in ORG_PREVIEW_D2_DIR. The file is named by the
+-- SHA1 of the note's directory and the source: imports and images are
+-- relative, so the same source in another directory is another diagram. A
+-- source with imports also gets ORG_PREVIEW_D2_REVISION into its hash, which
+-- changes when a d2 file is saved. The preview pane's block carries the hash
+-- as data-d2. Without ORG_PREVIEW_D2_DIR nothing is written and the page
+-- still gets the block.
 local d2_dir = os.getenv("ORG_PREVIEW_D2_DIR")
 math.randomseed(os.time())
 
@@ -146,7 +150,11 @@ function CodeBlock(block)
     return tabs({ block }, block)
   end
   if block.classes[1] == "d2" then
-    local hash = pandoc.utils.sha1(block.text)
+    local id = pandoc.system.get_working_directory() .. "\n" .. block.text
+    if block.text:find("@", 1, true) then
+      id = id .. "\n" .. (os.getenv("ORG_PREVIEW_D2_REVISION") or "")
+    end
+    local hash = pandoc.utils.sha1(id)
     keep_d2_source(hash, block.text)
     local diagram = block:clone()
     diagram.attributes.d2 = hash

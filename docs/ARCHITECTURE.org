@@ -358,8 +358,12 @@ is gone when its block is removed.
 
 d2 runs in Neovim, not in the page. The filter writes each d2 block's source
 to =<sha1>.d2= in the cache, =stdpath("cache")/org-preview/d2/<pid>/=, which
-=backends.lua= passes to pandoc as =ORG_PREVIEW_D2_DIR=. =start()= creates
-the cache and =stop()= removes it.
+=backends.lua= passes to pandoc as =ORG_PREVIEW_D2_DIR=. The SHA1 covers the
+note's directory and the source, since imports and images are relative: the
+same block in two directories is two diagrams. For a source with imports it
+also covers =d2.revision=, which goes up when a =.d2= file is saved in
+Neovim: the page then asks for the diagram anew. A file changed outside
+Neovim is not noticed. =start()= creates the cache and =stop()= removes it.
 
 The page asks =boards.json= for its effective scheme. The first request
 queues a run; later ones while it waits or runs get 202 too. One run

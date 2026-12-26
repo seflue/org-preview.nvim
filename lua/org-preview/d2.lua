@@ -15,6 +15,10 @@ M.dir = vim.fs.joinpath(vim.fn.stdpath("cache"), "org-preview", "d2", tostring(v
 -- How long one d2 run may take. Not an option; tests shorten it.
 M.timeout_ms = 30000
 
+-- Counts the saves of d2 files. The filter puts it into the hash of a
+-- diagram with imports, so after a save such a diagram is a new one.
+M.revision = 0
+
 local max_jobs = 2
 
 local state = {
