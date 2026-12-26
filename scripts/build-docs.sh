@@ -54,3 +54,10 @@ pandoc \
   -o "$OUTPUT"
 
 echo "Wrote $OUTPUT"
+
+# :help finds the file only through doc/tags. Plugin managers build that index
+# on install; a checkout needs it built here. CI has no nvim and no use for it.
+if command -v nvim >/dev/null 2>&1; then
+  nvim --headless --clean -c "helptags $OUTPUT_DIR" -c "qall"
+  echo "Wrote $OUTPUT_DIR/tags"
+fi

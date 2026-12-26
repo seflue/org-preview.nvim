@@ -1,78 +1,209 @@
-* Introduction
+* Getting started
 
-  =org-preview.nvim= renders the current Org or Markdown buffer to HTML and
-  serves it to a browser tab that updates live. Nothing needs to be saved: the
-  buffer text is piped to the converter on every change (debounced), and
-  the result is pushed to the page over Server-Sent Events. The page
-  patches only the changed nodes (morphdom, bundled), so the scroll
-  position survives updates.
+  Open an Org or Markdown file and run =:OrgPreview=. The preview opens in
+  your browser.
 
-  The server is pure Lua on =vim.uv=. The only external dependency is the
-  converter, =pandoc= by default.
+  - Type something. The preview updates, you don't have to save.
+  - Scroll in Neovim or in the browser. The other side scrolls along.
+  - Select text in the preview, and the cursor in Neovim jumps to it.
+  - Open another Org or Markdown file. The preview shows that one.
+  - Pick a theme below the table of contents.
 
-* Requirements
+  =:OrgPreviewStop= stops the preview. If nothing appears in the first place,
+  run =:checkhealth org-preview=.
 
-  - Neovim ≥ 0.10 (=vim.system=, =vim.uv=, =vim.ui.open=). Developed and
-    tested on 0.12.
-  - =pandoc= in =$PATH=.
-  - Optional: =d2= ≥ 0.9.0 in =$PATH= for =d2= blocks. Without it a =d2=
-    block shows its source under the notice "d2 not installed".
+  You don't have to configure anything. If you want to change something, see
+  "Configuration".
 
-* Installation
+* Navigation
 
-** lazy.nvim
+** Scroll sync
 
-   #+begin_src lua
-   {
-     "seflue/org-preview.nvim",
-     ft = { "org", "markdown" },
-     cmd = {
-       "OrgPreview",
-       "OrgPreviewToggle",
-       "OrgPreviewStop",
-       "OrgPreviewMermaidToggle",
-       "OrgPreviewFollowToggle",
-       "OrgPreviewSyncToggle",
-     },
-     opts = {},
-   }
-   #+end_src
+   Neovim and the page scroll together. =sync = false= or
+   =:OrgPreviewSyncToggle= turns this off.
 
-** vim.pack (Neovim 0.12+)
+   - Move the cursor or scroll the window, and the page shows the same text at
+     the same height. A thin bar in the left margin marks the cursor's line.
+   - Scroll the page, and the window with the buffer scrolls along. If several
+     windows show it, the current or the last used one scrolls. The cursor
+     only moves if =scrolloff= forces it to.
+   - Select text on the page, and the cursor jumps to it. If no window shows
+     the buffer, it opens in the current one. A plain click does nothing.
 
-   #+begin_src lua
-   vim.pack.add({ { src = "https://github.com/seflue/org-preview.nvim" } })
-   require("org-preview").setup({})
-   #+end_src
+   See "How scroll sync works" for why it is sometimes a little off.
+
+** Following buffers
+
+   The preview follows you. When you enter another Org or Markdown buffer, the
+   page shows that one. Other buffers, such as help or a terminal, change
+   nothing. =follow = false= or =:OrgPreviewFollowToggle= turns this off.
+
+** Links
+
+   Click an Org link on the page and Neovim opens its target, in the window
+   that shows the previewed buffer. These links work:
+
+   - =[[file:other.org]]=, =[[./notes.md]]= and other links to text files
+   - =[[file:other.org::*Heading]]=, =::#custom-id=, =::42= for a line, and
+     =::text=, which looks for a =<<text>>= target, then a heading, then the
+     first match in the text
+   - =[[*Heading]]= and =[[#custom-id]]= in the same file
+   - =[[id:...]]=, if you have [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]]
+
+   Web and =mailto:= links open in the browser. Everything else, such as
+   =shell:= or =elisp:=, is refused with a message in Neovim. No link ever
+   runs a command.
+
+   A file link must point to an existing file inside the git repository of
+   your note, or inside its directory if there is no repository. The plugin
+   resolves symlinks before it checks this.
+
+   An =id:= link can lead anywhere nvim-orgmode knows, which means the files
+   in =org_agenda_files=. The id must be unique.
+
+** Back and forward
+
+   Following a link is a jump in Neovim, so =C-o= takes you back and the
+   preview comes along. The browser's Back and Forward buttons do the same as
+   =C-o= and =C-i=. Jumps you make in Neovim itself are not in the browser
+   history.
+
+* Preview features
+
+** Org
+
+   TODO keywords, priorities and tags have their own style. The blocks
+   =note=, =tip=, =important=, =warning= and =caution= appear as callouts.
+   KaTeX renders the math. Checkboxes are read-only, because ticking one
+   would not change your file.
+
+   Citations such as =[cite:@key]= work if the file names its sources with
+   =#+bibliography:=. The =csl= option sets the citation style.
+
+** Images
+
+   Links such as =[[file:img.png]]= or =[[../img/x.png]]= show the image.
+   Paths are relative to your file. png, jpg, gif, svg, webp, avif, bmp, ico
+   and apng work. A buffer without a file name shows no local images.
+
+** Src blocks
+
+   Some src blocks have two tabs. =Preview= shows the rendered result, =Code=
+   the source, where =Wrap= turns line wrapping on or off. These languages
+   have them: =markdown= (=md=, =gfm=), =org=, =asciidoc= (=adoc=), =rst=,
+   =mermaid= and =d2=.
+
+   Headings inside such a block do not appear in the table of contents, and
+   raw HTML in it appears as code. The page forgets the selected tab when you
+   reload it.
+
+** Diagrams
+
+   =mermaid= and =d2= blocks appear as diagrams. Click one to open it
+   fullscreen. The mouse wheel zooms, dragging pans, =Fit= resets the view,
+   =Download SVG= saves the diagram and =Esc= closes it. The fullscreen view
+   does not update while you type. Open it again to see the current diagram.
+
+   If a diagram has an error, the message appears above the last version that
+   worked.
+
+** D2 diagrams
+
+   D2 diagrams need the =d2= command, 0.9.0 or newer. Without it you see the
+   source and the notice "d2 not installed".
+
+   The command runs in the directory of your file, so imports and local
+   images are found there. It stops after 30 seconds, and at most two run at
+   the same time.
+
+   Your =d2-config= always wins. Without a =layout-engine= the plugin uses
+   TALA, without a =theme-id= it uses theme 0 on a light page and theme 200
+   on a dark one.
+
+   The browser loads icon URLs. If one does not load, you see a dashed frame
+   with the URL as its tooltip.
+
+** D2 boards
+
+   A D2 diagram with layers, scenarios or steps has a navigation above it.
+   The path on the left starts at the top level (=⌂=). Click a board to open
+   it, or the =›= behind it to list the layers and scenarios inside.
+   Scenarios are marked with =◇=. The steps are on the right.
+
+   These keys work in the fullscreen view, and on the page while the
+   navigation has the focus:
+
+   - =h= / =l= or =←= / =→= go up or down a level
+   - =k= / =j= or =↑= / =↓= go to the previous or next board on the level
+   - =p= / =n= or =PageUp= / =PageDown= go to the previous or next step
+
+   A link to a board of the same diagram switches to that board. =http:=,
+   =https:= and =mailto:= links open in a new tab.
+
+* Appearance
+
+** Themes
+
+   There are eight themes, each light and dark. The picker is below the
+   table of contents. It also changes single values such as fonts, text size
+   and line height. The browser remembers your choice, the =theme= option
+   only sets what you see before you pick something.
+
+** Table of contents
+
+   A button moves the table of contents from the sidebar to above the text
+   and back. Without the sidebar, the picker sits in the corner of the page.
+
+** Your own stylesheets
+
+   Stylesheets from =css= load after the theme, so they can override it.
+
+* Troubleshooting
+
+** Health
+
+   =:checkhealth org-preview= checks your Neovim version, the backend, =d2= and
+   nvim-orgmode.
+
+** Syntax errors
+
+   When pandoc cannot read a line, the line appears as marked plain text and
+   the rest of the document renders as usual. A banner at the top names the
+   line and links to it. This works for up to 10 lines.
+
+   Beyond that, or with your own =cmd= backend, the banner shows the error and
+   the page keeps its last good content. Your file is never changed.
+
+   To find the line, the plugin runs the backend a few more times, but only
+   while the document has an error.
+
+** Limitations
+
+   - The title of the browser tab does not change when the preview switches to
+     another buffer. Reload the page to update it.
+   - There are no agenda views. The preview shows the file as a document.
 
 * Commands
 
-  - =:OrgPreview= — start previewing the current buffer. Starts the server
-    if it is not running (and then opens the browser at
-    =http://<host>:<port>/= when =open= is true), renders once, and
-    re-renders on =TextChanged=, =TextChangedI= and =InsertLeave=. Errors
-    such as a busy port or a missing converter are reported via
-    =vim.notify=.
-  - =:OrgPreviewToggle= — =:OrgPreviewStop= if the server runs, otherwise
-    =:OrgPreview=.
-  - =:OrgPreviewStop= — stop the server, drop the autocmds. Runs on its own
-    when the buffer unloads or Neovim exits. The port stays reserved for
-    this Neovim instance and is reused by the next =:OrgPreview=.
-  - =:OrgPreviewMermaidToggle= — switch diagrams between the =modern= and
-    the =classic= =mermaid_style=. An open page redraws its diagrams in
-    place, and later page loads use the new style. The switch lasts until
-    the next =setup()=.
-  - =:OrgPreviewFollowToggle= — turn off (or back on) the preview
-    following the active buffer (see Links and following below). Turned
-    on, the preview switches to the current buffer right away. The switch
-    lasts until the next =setup()=.
-  - =:OrgPreviewSyncToggle= — turn off (or back on) sharing the cursor and
-    scroll position between Neovim and the page (see Scroll sync below).
-    The switch lasts until the next =setup()=.
+  - =:OrgPreview= starts the preview for the current buffer and opens the
+    browser. If the preview is already running, it switches to the current
+    buffer and opens no new tab.
+  - =:OrgPreviewToggle= starts or stops the preview.
+  - =:OrgPreviewStop= stops the preview. This also happens when the buffer is
+    unloaded or Neovim exits. The next =:OrgPreview= uses the same port, so
+    a tab you left open reconnects.
+  - =:OrgPreviewFollowToggle= turns following on or off, see "Following
+    buffers". When you turn it on, the preview switches to the current
+    buffer right away.
+  - =:OrgPreviewSyncToggle= turns scroll sync on or off, see "Scroll sync".
+  - =:OrgPreviewMermaidToggle= switches Mermaid diagrams between the
+    =classic= and the =modern= style. Diagrams on the open page are redrawn.
+
+  The last three override the matching option until the next =setup()=.
 
 * Configuration
 
-  Defaults shown; pass any subset to =setup()=.
+  These are the defaults. Pass only what you want to change.
 
   #+begin_src lua
   require("org-preview").setup({
@@ -86,11 +217,11 @@
     port = 0,
 
     -- Name of a built-in backend ("pandoc"), or a backend table (see
-    -- Backends below).
+    -- Backends).
     backend = "pandoc",
 
     -- Stylesheet URLs linked from <head>, in order, after the bundled
-    -- ones (see Page below), so they can override them. Local files are
+    -- ones (see Appearance), so they can override them. Local files are
     -- not served; use a URL the browser can fetch.
     css = {},
 
@@ -134,57 +265,74 @@
   })
   #+end_src
 
-* Page
+* Installation
 
-  The page links three bundled stylesheets before the =css= list: KaTeX's,
-  code highlighting as a light/dark pair, and an Org stylesheet for
-  TODO/DONE keywords, priorities, tags and special blocks (=note=, =tip=,
-  =important=, =warning=, =caution=) as callouts. Math in
-  =<span class="math">= is rendered with KaTeX in the browser, and a
-  =#+begin_src mermaid= block is drawn with Mermaid. While a diagram has
-  an error, the message shows above its last rendered version. A click on
-  a diagram opens a copy of it fullscreen: the mouse wheel zooms, dragging
-  pans, =Fit= resets the view, =Download SVG= saves it, =Esc= closes. The
-  copy is taken on open; live updates change the page behind it, and
-  reopening shows the current diagram.
+** Requirements
 
-  A =#+begin_src d2= block (a =d2= fence in markdown) is rendered by the
-  =d2= CLI in Neovim, in the directory of the file, so imports and local
-  images resolve next to it. Without a =layout-engine= in the diagram's
-  =d2-config= it uses TALA with a fixed seed; without a =theme-id= it uses
-  theme 0 on a light page and 200 on a dark one. What the =d2-config= sets
-  wins. A diagram with layers, scenarios or steps shows a navigation above
-  it. On the left is a breadcrumb from the top level (=⌂=): a click on a
-  board opens it, and the =›= after a board lists the layers and scenarios
-  in it, scenarios marked with =◇=. On the right are the steps of the
-  current board. The fullscreen view carries the same navigation. Keys work
-  there, and in the page while the navigation has the focus: =h= / =l= or
-  =←= / =→= go a level up or down, =k= / =j= or =↑= / =↓= to the previous or
-  next board on the same level, =p= / =n= or =PageUp= / =PageDown= to the
-  previous or next step. A link in the diagram to one of its boards switches
-  to it; =http=, =https= and =mailto= links open in a new tab. Icon URLs are loaded by the browser; one that
-  does not load shows as a dashed frame with the URL as its tooltip. On a
-  d2 error the message shows above the last good diagram. A render stops
-  after 30 s; at most two run at once.
+   - Neovim 0.10 or newer. I develop and test on 0.12.
+   - =pandoc= in =$PATH=
+   - =d2= 0.9.0 or newer in =$PATH=, if you want D2 diagrams
+   - [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]], if you want to follow =id:= links
 
-  A src block in =markdown= (also =md=, =gfm=), =org=, =asciidoc= (=adoc=)
-  or =rst=, and a =mermaid= or =d2= block, shows on two tabs: =Preview= renders it, =Code= shows the source,
-  where =Wrap= switches line wrapping. Headings in such a snippet stay out
-  of the table of contents, and raw HTML in it shows as code. The chosen
-  tab and wrapping survive live updates, not a reload. Checkboxes
-  are read-only, since ticking one would not change the file. Scripts,
-  stylesheets and fonts are served by the plugin, no CDN.
+   Mermaid and KaTeX come with the plugin.
+
+** lazy.nvim
+
+   #+begin_src lua
+   {
+     "seflue/org-preview.nvim",
+     ft = { "org", "markdown" },
+     cmd = {
+       "OrgPreview",
+       "OrgPreviewToggle",
+       "OrgPreviewStop",
+       "OrgPreviewMermaidToggle",
+       "OrgPreviewFollowToggle",
+       "OrgPreviewSyncToggle",
+     },
+     opts = {},
+   }
+   #+end_src
+
+   =ft= and =cmd= load the plugin when you open a matching file or run one of
+   the commands. =opts= takes the options from "Configuration".
+
+** vim.pack (Neovim 0.12+)
+
+   #+begin_src lua
+   vim.pack.add({ { src = "https://github.com/seflue/org-preview.nvim" } })
+   require("org-preview").setup({})
+   #+end_src
 
 * Backends
 
-  A backend turns Org source into an HTML fragment (no =<html>= or
-  =<head>=). The plugin wraps the fragment into the page, adds the
-  stylesheets and the live-reload client. Two shapes are accepted:
+  pandoc converts your buffer to HTML. A web server inside Neovim, written in
+  Lua, sends the result to the browser, which only replaces the parts that
+  changed. Scripts, stylesheets and fonts come with the plugin, so the preview
+  works offline. You can replace pandoc for Org files.
 
-  - =cmd=: a command that reads Org on stdin and writes HTML to stdout.
-  - =render(lines, cb)=: a function that calls =cb(html)= on success or
-    =cb(nil, err)= on failure. =cb= must run on the main loop; wrap it in
-    =vim.schedule= if your code finishes inside a =vim.uv= callback.
+** pandoc
+
+   Org is read as =org+smart=, which gives you typographic quotes and dashes.
+   Markdown is read as GitHub markdown. pandoc runs in the directory of your
+   file, so relative paths such as the one in =#+bibliography:= work.
+
+   Underscores in words stay as they are, only =a_{b}= is a subscript. That
+   is =#+OPTIONS: ^:{}=, and you can set another =^:= in your file. It applies
+   from that line on. Unlike in Emacs, =^:nil= still turns =a_{b}= into a
+   subscript.
+
+** Your own backend
+
+   A backend turns Org into HTML, without =<html>= and =<head>=. It cannot
+   render Markdown, so the preview does not follow Markdown buffers then.
+
+   Give it one of these fields:
+
+   - =cmd= is a command that reads Org on stdin and writes HTML to stdout.
+   - =render(lines, cb)= is a function that calls =cb(html)=, or
+     =cb(nil, err)= if something went wrong. Call =cb= on the main loop. Wrap
+     it in =vim.schedule= if you are in a =vim.uv= callback.
 
   #+begin_src lua
   -- go-org (github.com/niklasfasching/go-org), untested example
@@ -193,145 +341,39 @@
   })
   #+end_src
 
-  The built-in =pandoc= backend runs pandoc with a template that emits a
-  table of contents and the body, nothing else. It reads =org+smart=
-  (typographic quotes and dashes), leaves math as TeX (=--katex=), resolves
-  =[cite:@key]= against =#+bibliography:= (=--citeproc=) and wraps priority
-  cookies with a Lua filter. Underscores in words stay as written: the
-  default is =#+OPTIONS: ^:{}=, so only =a_{b}= is a subscript. A =^:=
-  option in the file applies from its line on; unlike Emacs, =^:nil= still
-  renders =a_{b}= as a subscript. It runs in the directory of the file, so
-  relative paths such as the bibliography resolve next to it. A markdown
-  buffer is read as GitHub markdown (=-f gfm=); other backends render Org
-  only, so the preview does not follow markdown buffers with them.
+* How scroll sync works
 
-  When the backend fails on a document, the preview looks for the line it
-  breaks on by rendering shorter parts of the buffer. With the built-in
-  backend that line shows as plain text, marked, and the rest of the
-  document renders as usual; a banner above the content names the line
-  and links to it. Up to 10 lines are handled like this. With a =cmd=
-  backend of your own, or when that does not help, the banner shows the
-  error and the line, and the page keeps its last good content. The file
-  is never changed. The search costs a few extra backend runs, and only
-  while the document fails.
+  pandoc does not say which line a piece of HTML comes from. The plugin
+  therefore counts headings and estimates the position between two of them.
+  In Org files it also looks for the words of the cursor's line. Selected
+  text is always looked up by its words.
 
-* Links and following
+  This has limits:
 
-  The preview follows Neovim. Entering another Org or markdown buffer
-  (=:edit=, =:buffer=, a window switch) shows that buffer in the page;
-  other buffers (help, terminals, other file types) leave it as it is.
-  =follow = false= or =:OrgPreviewFollowToggle= turns this off.
+  - In Markdown, the page only follows by heading and estimate. Headings
+    inside quotes and lists throw the count off.
+  - If the page has not caught up with an edit yet, a selection can land a
+    little off.
+  - =#+SELECT_TAGS:= is not supported.
 
-  A click on an Org link in the page opens its target in Neovim, in the
-  window that shows the previewed buffer, and the preview follows. When
-  the target is a heading, the page scrolls to it. Followed are:
+  In Org files the count skips what pandoc skips: =COMMENT= headings and
+  those tagged =noexport=, or the tags in =#+EXCLUDE_TAGS:= if you set it.
+  It respects =#+OPTIONS: H:n=, and =:ARCHIVE:= headings count.
 
-  - =[[file:other.org]]=, =[[./notes.md]]=, any file link
-  - =[[file:other.org::*Heading]]=, =::#custom-id=, =::42= (a line) and
-    =::text= (a =<<text>>= target, a heading, then the first occurrence)
-  - =[[*Heading]]= and =[[#custom-id]]= in the same file
-  - =[[id:…]]=, looked up by nvim-orgmode (see below)
+* Security
 
-  Every other link type, such as =shell:= or =elisp:=, is refused with a
-  message in Neovim; no link runs a command. Web links (=http:=, =https:=,
-  =mailto:=) open in the browser as usual.
+  Your notes may contain text from other people, and other websites are open
+  in the same browser. The plugin therefore limits what each of them can do.
 
-  File links must point to an existing file below the linking file's git
-  root, or its directory outside a repository: the root images are
-  served from. Symlinks are resolved first. A buffer without a file name
-  follows only links inside itself.
+  - Only the plugin's own scripts run on the page. Raw HTML from
+    =#+begin_export html= or =@@html:...@@= appears, but its scripts, event
+    handlers and =javascript:= links do nothing. The same goes for scripts in
+    SVG images.
+  - The server only hands out images that your file links to.
+  - The server only answers requests addressed to =127.0.0.1=, =localhost= or
+    your =host=, each with the right port. This stops DNS rebinding. It also
+    means that with =host = "0.0.0.0"= you cannot open the preview by IP
+    address from another machine.
+  - Only the page itself can make Neovim open a link, jump or scroll.
 
-  =id:= links need [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]]. org-preview asks its file index for the
-  heading or file with that =ID= property, among nvim-orgmode's
-  =org_agenda_files=, and jumps there itself. It does not follow the link
-  through nvim-orgmode, so no link handler of it runs. The target is not
-  held to the project root: the file comes from nvim-orgmode's own
-  index, the page only names the id. An id that is
-  missing or not unique is refused. Without nvim-orgmode, =id:= links are
-  refused with a message.
-
-  Every followed link is a jump: =C-o= goes back in Neovim, and the
-  preview follows. The page adds a history entry per followed link, so
-  the browser's Back sends =C-o= to Neovim and Forward =C-i=. Jumps made in
-  Neovim itself add no browser history; Back then walks Neovim's jumplist
-  from wherever Neovim is.
-
-  The page sends a click as =POST /open= and Back/Forward as =POST /jump=.
-  The server takes a POST only with the page's own =Origin= and a JSON
-  body of at most 4 KiB, so another site open in the browser cannot make
-  Neovim open anything.
-
-* Scroll sync
-
-  Neovim and the page share their position. =sync = false= or
-  =:OrgPreviewSyncToggle= turns this off.
-
-  - Moving the cursor in the previewed buffer scrolls the page so that
-    the cursor's text sits at the same relative height in the viewport as
-    the cursor in its window. Scrolling the window without moving the
-    cursor (=zt=, =zb=, =C-e=, the wheel, or a picker such as a buffer
-    search scrolling it from its own window) does the same. A thin bar in
-    the page's left margin marks the cursor's place.
-  - Scrolling the page scrolls the window that shows the buffer, so that
-    both are at the top or the bottom of the document together: the
-    current window if it shows it, otherwise the most recently used one;
-    with no such window nothing happens. The cursor stays where it is,
-    except as far as =scrolloff= forces it.
-  - Selecting text in the page with the mouse jumps Neovim to that text,
-    line and column, in the same window. If no window shows the buffer,
-    it opens in the current one. Nothing is selected in Neovim. A plain
-    click or a link click does not jump.
-
-  Pandoc's Org reader reports no source positions, so a position is the
-  number of an exported heading plus the fraction travelled through its
-  section; the text before the first heading counts as section 0. Headings
-  that pandoc leaves out are skipped when counting: =COMMENT= headings and
-  headings tagged =noexport=, with their whole subtree. =#+EXCLUDE_TAGS:=
-  replaces the default tag, so with =#+EXCLUDE_TAGS: skip= the =noexport=
-  headings are exported. =:ARCHIVE:= headings stay. =#+SELECT_TAGS:= is not
-  supported. Like pandoc, it counts only levels 1 to 6, only down to
-  =#+OPTIONS: H:n=, and ignores a =#+begin_= block that has no =#+end_=.
-  Markdown buffers count ATX and setext headings, not those inside
-  blockquotes and lists, which makes the count drift when a document has
-  them.
-
-  A selection is looked up in its section by its words, tolerating markup
-  and line breaks between them; for a multi-line selection the first line
-  is used. If the text is not found, Neovim goes to the line at the same
-  fraction of the section. Because the match is by section, a page that
-  has not yet re-rendered after an edit may land a little off.
-
-  The page sends =POST /scroll= and =POST /select=, under the same Origin
-  and size rules as =/open=.
-
-* Images
-
-  Local image links such as =[[file:img.png]]= or =[[../img/x.png]]= are
-  shown in the preview. Paths are relative to the Org file. The server
-  hands out the image files (png, jpg, gif, svg, webp, avif, bmp, ico,
-  apng) the rendered file links, wherever they lie, and nothing else. A
-  buffer without a file name shows no local images. Images are sent with a
-  sandboxing
-  =Content-Security-Policy=, so scripts in an SVG do not run, even when
-  the image is opened on its own.
-
-  The page runs only the plugin's scripts. Raw HTML from the file
-  (=#+begin_export html=, =@@html:…@@=) is shown, but its scripts, event
-  handlers and =javascript:= links do not run.
-
-  Requests are only answered when their =Host= header names the server as
-  =127.0.0.1:<port>=, =localhost:<port>= or =<host>:<port>=; a page on
-  another domain cannot read the preview through DNS rebinding. With
-  =host = "0.0.0.0"=, opening the preview from another machine by its IP
-  address is therefore refused.
-
-* Health
-
-  =:checkhealth org-preview= reports the Neovim version, whether the
-  configured backend command is executable, and whether nvim-orgmode is
-  there for =id:= links.
-
-* Limitations
-
-  - The page title stays that of the buffer the page was loaded for.
-  - No agenda views; the preview shows the file as a document.
+  The page has no login. Keep =host= on =127.0.0.1= unless you know why not.
