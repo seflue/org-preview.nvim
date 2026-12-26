@@ -323,6 +323,22 @@ T["d2 gets TALA and the scheme's theme by default, in the file's directory"] = f
   eq(vim.startswith(dark, "--bundle=false --layout=tala --tala-seeds=1 --theme=200 --dark-theme=200 - "), true)
 end
 
+T["d2 runs in the shown file's directory while another file cannot render"] = function()
+  local hash = diagram({ "a" })
+  child.lua("require('org-preview').opts.backend = { cmd = { 'sh', '-c', 'exit 3' } }")
+  vim.fn.mkdir(DIR .. "/sub")
+  vim.fn.writefile({ "other" }, DIR .. "/sub/other.org")
+  child.cmd("edit " .. DIR .. "/sub/other.org")
+  local body
+  vim.wait(5000, function()
+    body = H.get(URL)
+    return body:find("org-preview-banner", 1, true) ~= nil
+  end)
+  eq(body:find("org-preview-banner", 1, true) ~= nil, true)
+  local _, cwd = args_for(hash, "dark")
+  eq(vim.uv.fs_realpath(cwd), vim.uv.fs_realpath(DIR))
+end
+
 T["the diagram's d2-config wins over the defaults"] = function()
   local hash = diagram({ "vars: {", "  d2-config: {", "    layout-engine: elk", "    theme-id: 300", "  }", "}", "a" })
   eq(vim.startswith(args_for(hash, "light"), "--bundle=false --theme=300 --dark-theme=300 - "), true)

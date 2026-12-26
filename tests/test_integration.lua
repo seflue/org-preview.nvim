@@ -925,4 +925,23 @@ T["linked images in a sibling folder are served until the link goes"] = function
   eq(codes, { 200, 403, 403 })
 end
 
+T["a page kept after a switch to a note that fails keeps its title and images"] = function()
+  local base, note = asset_tree(true)
+  preview(note)
+  child.lua("require('org-preview').opts.backend = { cmd = { 'sh', '-c', 'exit 3' } }")
+  local other = base .. "/outside/other.org"
+  vim.fn.writefile({ "other" }, other)
+  child.cmd("edit " .. other)
+  local body
+  vim.wait(3000, function()
+    body = H.get(URL)
+    return body:find("org-preview-banner", 1, true) ~= nil
+  end)
+  local code = asset_code("pic.png")
+  vim.fn.delete(base, "rf")
+  eq(body:find("org-preview-banner", 1, true) ~= nil, true)
+  eq(body:match("<title>(.-)</title>"):find("note.org", 1, true) ~= nil, true)
+  eq(code, 200)
+end
+
 return T

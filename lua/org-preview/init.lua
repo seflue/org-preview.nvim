@@ -31,9 +31,11 @@ M.opts = M.defaults
 local state = {
   buf = nil,
   backend = nil,
-  fragment = "",
-  content = "", -- the last rendered document, without the banner
-  images = {},
+  fragment = "", -- what the page shows: the published content, under a banner if any
+  -- The last document that rendered, only ever replaced as a whole:
+  -- { file, title, content, images }. The routes answer from it, since buf
+  -- may already be a file that is not rendered yet or cannot be.
+  published = nil,
   generation = 0,
   last_report = nil, -- the error or problems last notified, so each is notified once
   timer = nil,
@@ -250,8 +252,10 @@ local function render()
   local generation = state.generation
   local buf = state.buf
   local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-  local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(state.buf))
+  local file = vim.api.nvim_buf_get_name(state.buf)
+  local dir = vim.fs.dirname(file)
   local cwd = vim.fn.isdirectory(dir) == 1 and dir or nil
+  local name = title()
   -- Renders are async and may finish out of order; only the newest may
   -- publish, and none after :OrgPreviewStop.
   local function current()
@@ -278,10 +282,12 @@ local function render()
       end
     end
     if html then
-      state.content, state.images = asset.rewrite(page.fragment(html), dir)
+      local content, images = asset.rewrite(page.fragment(html), dir)
+      state.published = { file = file, title = name, content = content, images = images }
     end
     -- A failed render keeps the last good content under the error.
-    state.fragment = (report and page.banner(problems, err) or "") .. state.content
+    state.fragment = (report and page.banner(problems, err) or "")
+      .. (state.published and state.published.content or "")
     server.push(state.fragment)
     if not html then
       return
@@ -331,9 +337,10 @@ local function static(dir, name)
 end
 
 local function handle(path)
+  local published = state.published
   if path == "/" then
     local html = page.build({
-      title = title(),
+      title = published and published.title or title(),
       css = M.opts.css,
       fragment = state.fragment,
       mermaid_style = mermaid_style(),
@@ -348,7 +355,10 @@ local function handle(path)
   local hash, scheme, rest = path:match("^/d2/(%x+)/(%l+)/(.+)$")
   if hash and #hash == 40 and (scheme == "light" or scheme == "dark") then
     if rest == "boards.json" then
-      local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(state.buf))
+      if not published then
+        return nil
+      end
+      local dir = vim.fs.dirname(published.file)
       return d2.boards(hash, scheme, vim.fn.isdirectory(dir) == 1 and dir or nil)
     end
     local board = rest:match("^(.+)%.svg$")
@@ -360,12 +370,9 @@ local function handle(path)
     return nil
   end
   local query = path:match("^/asset%?(.*)")
-  if query then
-    -- An unnamed buffer has no directory, so no local images.
-    local file = vim.api.nvim_buf_get_name(state.buf)
-    if file ~= "" then
-      return asset.serve(file, query, state.images)
-    end
+  -- An unnamed buffer has no directory, so no local images.
+  if query and published and published.file ~= "" then
+    return asset.serve(published.file, query, published.images)
   end
   return nil
 end
@@ -758,8 +765,7 @@ function M.start()
   end
 
   state.fragment = ""
-  state.content = ""
-  state.images = {}
+  state.published = nil
   -- The page asks again once a diagram's run ends; not replayed, since a
   -- page loaded later asks on its own.
   d2.start(function(hash, scheme)
@@ -849,8 +855,7 @@ function M.stop()
   state.buf = nil
   state.backend = nil
   state.fragment = ""
-  state.content = ""
-  state.images = {}
+  state.published = nil
   state.last_report = nil
   state.reveal = nil
   state.sync_sent = nil
