@@ -3,29 +3,16 @@
 :END:
 #+title: org-preview.nvim architecture
 
-This document describes how the code on =main= works. It is meant to be
-read in the preview itself: every diagram is a =mermaid= source block and
-goes through the same pipeline as any other Org file.
+This document explains how the plugin is built and why. It goes from the
+whole to the parts: the first five sections are enough to find your way
+around the code, the later ones each cover one part. For how to use the
+plugin, see =DOCS.org=.
 
-* Overview
+* Purpose and context
 
-org-preview.nvim shows the current Org buffer as HTML in a browser tab and
-updates the tab on every edit. The buffer does not need to be saved.
-
-The core idea is a pipe with four stations. Neovim hands the buffer text to
-pandoc, pandoc returns an HTML fragment, a small HTTP server inside Neovim
-pushes that fragment to the browser over Server-Sent Events (SSE), and a
-script in the page patches the DOM in place. There is no Node or Python
-process. The server runs on =vim.uv= in the Neovim process, and the only
-external program is the converter.
-
-The way back is small: a click on an Org link in the page, the browser's
-Back and Forward, scrolling and selecting text reach Neovim as a =POST=.
-Neovim opens the target or moves its view, and the preview follows
-whichever Org or markdown buffer is active.
-
-What the plugin exchanges with the programs and files around it. The
-image files are those the rendered page links, see HTTP server and security.
+org-preview.nvim shows an Org or Markdown buffer as a web page and keeps the
+page current while you type. The two sides stay connected: scrolling, links
+and text selection work from the page back into Neovim.
 
 #+begin_src mermaid
 flowchart BT
@@ -39,13 +26,83 @@ flowchart BT
   browser -->|POST /open, /jump, /scroll, /select| nvim
 #+end_src
 
-* Modules
+The plugin only shows the document. It never changes the file, and it has no
+agenda or other views across files.
 
-Who calls whom during one render. =init.lua= makes every call, in the
-numbered order, and gets each result back; double arrows are such round
-trips. Only =backends.lua= talks to pandoc, and only the builtin pandoc
-backend does; a custom backend with a =render= function replaces step 2.
-Serving the page and image files on request is in the table below.
+* Approach
+
+Four ideas carry the design:
+
+- *Neovim does the work, the page displays it.* The server, the document and
+  all decisions live in Neovim. The page draws math and Mermaid diagrams, and
+  reports what the reader does. See [[#the-server-runs-inside-neovim][The server runs inside Neovim]].
+- *The page is patched, never reloaded.* Each edit sends the whole document
+  as HTML, and the page changes only what differs. Scroll position, open tabs
+  and drawn diagrams survive. See [[#the-page-is-patched-in-place][The page is patched in place]].
+- *Both sides find a place by heading and words.* pandoc does not say which
+  line a piece of HTML came from. See [[#positions-are-headings-and-words][Positions are headings and words]].
+- *The document is not trusted.* It may come from someone else, so nothing in
+  it may run. See [[#security][Security]].
+
+* Render pipeline
+:PROPERTIES:
+:CUSTOM_ID: render-pipeline
+:END:
+
+One edit travels like this:
+
+#+begin_src mermaid
+sequenceDiagram
+  participant P as pandoc
+  participant N as Neovim
+  participant C as Browser client
+  Note over N: TextChanged<br/>restart timer, wait debounce_ms<br/>generation + 1
+  N->>P: buffer lines on stdin
+  P-->>N: HTML fragment
+  Note over N: page.fragment<br/>asset.rewrite
+  N->>C: SSE data line, JSON string
+  Note over C: morphdom patches main<br/>re-render changed<br/>math and diagrams
+#+end_src
+
+1. An edit restarts a timer. When you pause for =debounce_ms=, the render
+   starts. Reloading the file triggers the same timer.
+2. pandoc gets the buffer lines on stdin, so the file does not have to be
+   saved. It runs in the file's directory, where relative paths in the
+   document resolve.
+3. pandoc returns a fragment: a table of contents and the body, without
+   =<html>= or =<head>=. A Lua filter has already prepared links, tabs and
+   diagrams in it.
+4. Neovim makes checkboxes read-only and points local images at its own
+   =/asset= route.
+5. The server pushes the fragment to every open tab. The client patches it
+   into the page with [[https://github.com/patrick-steele-idem/morphdom][morphdom]], a small JavaScript library that compares two
+   DOM trees and changes only the nodes that differ.
+
+Renders run in parallel and can finish out of order. Each one carries a
+generation number, and *only the newest render may publish*. An older one, or
+one that ends after the preview stopped, is dropped.
+
+A published render is replaced as a whole: content, title, file and the list
+of linked images belong together in =state.published=. The routes answer from
+it and not from the current buffer, which may already be a file that has not
+rendered yet.
+
+** Backends
+
+pandoc is the built-in backend. A user can replace it with a command or a
+function that turns Org lines into an HTML fragment. The rest of the pipeline
+does not know which backend ran.
+
+The Lua filter belongs to pandoc, though. With another backend there are no
+tabs, no d2 diagrams, no clickable Org links and no Markdown.
+
+* Modules
+:PROPERTIES:
+:CUSTOM_ID: modules
+:END:
+
+=init.lua= is the only module that knows the order of work. It calls the others
+one after the other, and none of them depends on it:
 
 #+begin_src mermaid
 flowchart TB
@@ -62,384 +119,191 @@ flowchart TB
   init -->|5: HTML fragment| server
 #+end_src
 
-| File                          | Responsibility                                                                                                                                                                                  |
-|-------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| =plugin/org-preview.lua=      | Defines =:OrgPreview=, =:OrgPreviewToggle=, =:OrgPreviewStop=, =:OrgPreviewMermaidToggle=, =:OrgPreviewFollowToggle= and =:OrgPreviewSyncToggle=. Each command requires =org-preview= lazily, so startup loads nothing else.                                                     |
-| =lua/org-preview/init.lua=    | Options and =setup()=. Owns the preview state (buffer, backend, last fragment and last rendered content, generation counter, timer, two augroups, port, Mermaid style, follow and sync switches, pending reveal, sync echo guard). Registers the autocmds, debounces, runs renders, follows the active buffer, pushes the cursor position, routes HTTP paths and handles the page's messages =open=, =jump=, =scroll= and =select=. |
-| =lua/org-preview/backends.lua= | The builtin =pandoc= backend and =run()=, which pipes the buffer through =vim.system= with the file's directory as =cwd=. A backend is a table with =cmd= or a =render= function, optionally =defuse= and =env= (variables for =cmd=; the pandoc backend passes the d2 cache as =ORG_PREVIEW_D2_DIR=). When =cmd= fails, =run()= finds the breaking line and defuses it. For a markdown buffer the pandoc backend reads =gfm=; other backends render Org only. |
-| =lua/org-preview/page.lua=    | =build()= assembles the full page: stylesheets, the Mermaid style on =<body>=, =<main>=, the overlay =<dialog>= and the client script, which also sends link clicks and Back/Forward to Neovim. =fragment()= makes checkboxes read-only. =banner()= is the notice above the content when lines were defused or the render failed. |
-| =lua/org-preview/server.lua=  | HTTP server on =vim.uv=. Checks the Host header, answers =/favicon.ico= and =/events= itself, and passes every other GET to the handler that =init.lua= injects. Checks each =POST /<type>= and calls the message handler for that type. Broadcasts SSE messages, plain or named. |
-| =lua/org-preview/links.lua=   | The allowlist of link targets (=parse()=), the search inside a file (=find()=), heading titles, and the check that a file link stays below the project root. Only reads, runs nothing. |
-| =lua/org-preview/sync.lua=    | Pure functions for scroll sync: which headings pandoc exports, a line's anchor and back, and the tolerant search for selected text in a section. Reads lines, touches no buffer or window. |
-| =lua/org-preview/orgmode.lua= | Adapter to nvim-orgmode: =find_id()= looks an =id:= up in its file index.                                                                                                       |
-| =lua/org-preview/asset.lua=   | Rewrites local =<img src>= to the =/asset= route and serves the image files the page links. =root()= and =inside()= are used by =links.lua=.                                  |
-| =lua/org-preview/d2.lua=      | d2 diagrams: the cache of a running preview, the =d2= runs (at most two, FIFO, one per diagram and scheme, 30 s timeout), the board list from the output files and a parse of the source, and the answers of the =/d2/= routes (see d2 rendering). |
-| =lua/org-preview/health.lua=  | =:checkhealth org-preview=: Neovim version, whether the backend command is executable, whether =d2= is there and new enough, and whether nvim-orgmode is there for =id:= links. |
-| =filters/org-preview.lua=     | pandoc Lua filter. Wraps a heading's priority cookie (=[#A]=) in a =span.priority= so =org.css= can style it. Marks every link the browser cannot follow with =data-org-link=, the Org target. Puts markup, Mermaid and d2 src blocks on tabs (see Src blocks with tabs) and leaves the source of each d2 block in the d2 cache. |
-| =templates/pandoc.html=       | pandoc template: the table of contents, then the body. No =<html>= or =<head>=, so pandoc emits a fragment.                                                                                     |
+| File                      | Responsibility                                                      |
+|---------------------------+---------------------------------------------------------------------|
+| =plugin/org-preview.lua=  | Defines the commands and loads the rest only when one is used       |
+| =init.lua=                | Holds the options and all preview state, connects the other modules |
+| =backends.lua=            | Runs the backend and finds the line it fails on                     |
+| =page.lua=                | Builds the page and contains the browser client                     |
+| =server.lua=              | Speaks HTTP and SSE, checks every request                           |
+| =asset.lua=               | Rewrites image links and serves the linked images                   |
+| =links.lua=               | Decides which link targets are allowed and searches in a file       |
+| =orgmode.lua=             | Asks nvim-orgmode where an =id:= is                                 |
+| =sync.lua=                | Translates between buffer lines and places on the page              |
+| =d2.lua=                  | Runs d2 and keeps its results in a cache                            |
+| =health.lua=              | Answers =:checkhealth=                                              |
+| =filters/org-preview.lua= | Prepares links, tabs and diagrams inside the pandoc run             |
+| =templates/pandoc.html=   | Reduces pandoc's output to table of contents and body               |
 
-* Render pipeline
+The Lua files without a directory are in =lua/org-preview/=.
 
-Five buffer events trigger a render: =TextChanged=, =TextChangedI=,
-=InsertLeave=, =BufReadPost= and =FileChangedShellPost=. =start()= also
-renders once, without the timer. Each event restarts one =vim.uv= timer
-(=debounce_ms=, default 300). The timer callback runs in a fast event
-context, so it goes through =vim.schedule_wrap= before touching buffers.
+Two boundaries are worth keeping. =server.lua= knows no routes beyond
+=/events= and the favicon; =init.lua= hands it one handler for GET requests
+and one per message type. =sync.lua= reads lines and returns numbers, and
+touches neither buffer nor window, so tests need no page.
 
-=render()= increments =state.generation= and captures the new value. It
-then runs pandoc asynchronously with the buffer lines on stdin. The working
-directory is the file's directory if it exists, so relative paths such as
-=#+bibliography:= resolve next to the file. Renders can finish out of
-order. When one finishes, it publishes only if its generation is still the
-newest and the server still runs. Anything else is dropped.
+* Preview lifecycle
+:PROPERTIES:
+:CUSTOM_ID: preview-lifecycle
+:END:
 
-One successful render, from keystroke to patched page. The text around
-the diagram covers stale and failed runs.
+A Neovim instance has at most one server, and the server shows one buffer at a
+time. =:OrgPreview= in another buffer switches the running preview.
 
 #+begin_src mermaid
-sequenceDiagram
-  participant P as pandoc
-  participant N as Neovim
-  participant C as Browser client
-  Note over N: TextChanged<br/>restart timer, wait debounce_ms<br/>generation + 1
-  N->>P: buffer lines on stdin
-  P-->>N: HTML fragment
-  Note over N: page.fragment<br/>asset.rewrite
-  N->>C: SSE data line, JSON string
-  Note over C: morphdom patches main<br/>re-render changed<br/>math and diagrams
+stateDiagram-v2
+  [*] --> Stopped
+  Stopped --> Previewing: OrgPreview, OrgPreviewToggle
+  Previewing --> UnloadCheck: BufUnload
+  UnloadCheck --> Previewing: buffer loaded again
+  UnloadCheck --> Stopped: buffer stays unloaded
+  Previewing --> Stopped: OrgPreviewStop, OrgPreviewToggle, VimLeavePre
 #+end_src
 
-pandoc runs with =-f org+smart -t html5 --standalone --toc --katex
---citeproc=, the Lua filter and the custom template. =--standalone= is
-there so the template applies. The template itself emits no document
-shell. =--katex= leaves math as TeX in =span.math= for the client.
-Source blocks keep their text verbatim, so =org+smart= does not touch
-diagram code. A markdown buffer is read with =-f gfm= instead; everything
-else stays the same, the filter included.
+The check after =BufUnload= exists because =:e!= unloads a buffer and loads
+it again at once. The preview therefore waits one turn of the event loop and
+stops only if the buffer is still gone.
 
-A run that fails on the document is searched before it reaches
-=render()=: =run()= renders ever shorter prefixes of the buffer until it
-finds the line the backend breaks on, the last line of the shortest
-failing prefix. A backend with a =defuse= function (pandoc, for Org and
-markdown) rewrites that line as escaped text in a marked span, keeping
-its heading, list or table marker and the line count, and renders again,
-up to 10 lines. =render()= gets the HTML with the list of defused lines,
-and the page shows a banner linking to each. Line 1 counts only if the
-empty document renders, so a missing template blames no line. A run that
-still fails (or cannot spawn) reaches =render()= as an error string: the
-page keeps its last good content under a banner with the error, and
-Neovim shows each distinct error once instead of on every keystroke.
+Stopping closes the server and all tabs' connections, deletes the autocmds
+and the d2 cache, and forgets the document. The port and the choices made with
+the toggle commands survive. A tab that stayed open can therefore reconnect
+to the next preview.
 
-=server.push()= JSON-encodes the payload so multi-line HTML fits into one
-=data:= line. A push without an event name is a plain message, which the
-client treats as page content. A named event reaches the client's listener
-for that name: =mermaid= (see Mermaid rendering), =reveal= (see Links
-and following) and =d2= (see d2 rendering). The server keeps the last message per event name and replays
-all of them to every client that connects to =/events= later, including a
-tab that reconnects after a restart. A push with ~replay = false~ is left
-out of that: =reveal= is a one-off, and a page loaded later starts at the
-top; a =d2= event only says "ask again", and a page loaded later asks on
-its own.
+To make that work, the server keeps the last message of each kind and sends it
+to every client that connects. A new or returning tab gets the current state
+this way. Messages that only make sense once are left out, see
+[[#http-interface][HTTP interface]].
 
-* HTTP server and security
+* Browser client
 
-The server binds to =127.0.0.1= by default. With =port = 0= the OS picks a
-port on the first start. =init.lua= remembers it, so a tab that is still
-open reconnects after =:OrgPreviewStop= and a new =:OrgPreview=. If another
-process took the port meanwhile, the server picks a fresh one.
+The client is one inline script in =page.lua=. It receives updates over SSE
+and sends what the reader does as =POST= requests.
 
-The server reads a request until its headers are complete, and for a
-=POST= until its =Content-Length= body has arrived. A head over 32 KiB
-answers 400. Bytes after the request are ignored, and every response except
-the SSE stream closes the connection.
+** Live updates
+:PROPERTIES:
+:CUSTOM_ID: live-updates
+:END:
 
-The Host check comes first, then the method decides. A GET is routed by
-its path, a POST passes four more checks before a message handler sees it.
-Dashed edges are rejections.
+morphdom compares the new fragment with the page and changes the nodes that
+differ. That breaks for anything the client has drawn itself. The new fragment
+contains the diagram's source, the page contains the finished drawing, so
+every keystroke would throw the drawing away.
 
-#+begin_src mermaid
-flowchart TB
-  host["Host check"]
-  host -.->|other host| r403["403"]
-  host -->|allowed host| method["method"]
-  method -->|GET| route["route by path"]
-  method -.->|other method| r400["400"]
-  method -->|POST| checks["POST checks"]
-  checks -->|JSON object| msg["message handler"]
-#+end_src
+The client therefore stores the source next to what it drew:
 
-=server.lua= answers =/favicon.ico= and =/events= itself. Every other GET,
-and every POST that passes its checks, goes through =vim.schedule= to a
-handler in =init.lua=, since the handlers touch buffers.
+- If the source has not changed, morphdom skips the node.
+- If it has changed, morphdom skips it too, and the client draws it again
+  afterwards. The old drawing stays visible until the new one is ready.
 
-| Request                   | Answered by   | Checks                                                                              | Response                                                           |
-|---------------------------+---------------+-------------------------------------------------------------------------------------+--------------------------------------------------------------------|
-| =GET /favicon.ico=        | =server.lua=  | none                                                                                | 204                                                                |
-| =GET /events=             | =server.lua=  | none                                                                                | SSE stream, starts with the last message per event name            |
-| =GET /=                   | =page.build=  | none                                                                                | 200 page with =page.csp=                                           |
-| =GET /vendor/x=, =/style/x= | =init.lua=  | =.js=, =.css= or =.woff2=; every path segment safe                                  | 200 file from =assets/=, else 404                                  |
-| ~GET /asset?p=path~       | =asset.serve= | buffer has a file name; path linked by the page; image type after realpath          | 200 image; 403 not linked or not an image; 404 otherwise          |
-| =GET /d2/<sha1>/<scheme>/boards.json= | =d2.boards= | 40 hex digits; =light= or =dark=; source in the cache                | 200 board list; 202 while rendering (queues a run); 422 d2's error; 503 no =d2=; 404 otherwise |
-| =GET /d2/<sha1>/<scheme>/<board>.svg= | =d2.svg=    | board listed in =boards.json=                                       | 200 SVG with the =/asset= headers; 404 otherwise                   |
-| =GET= anything else       | =init.lua=    | none                                                                                | 404                                                                |
-| =POST /<type>=            | message handler for =<type>= | =Origin=, =Content-Type=, =Content-Length=, body size, JSON object       | 204 or the handler's status; 403, 415, 411, 413, 400 on a failed check; 404 for an unknown type |
+Math, which [[https://katex.org][KaTeX]] typesets, Mermaid and d2 all work this way.
+A new kind of drawn content needs one more entry in the =renderers= list, a
+selector and a function.
 
-Four message types exist, all in =init.lua=: =open= follows a link and
-=jump= walks the jumplist, see Links and following; =scroll= and =select=
-move Neovim's view and cursor, see Scroll sync. A handler returns
-nothing for 204, or a status and a reason.
+What the reader has changed on the page survives as well: open =<details>=,
+the chosen tab, line wrapping and the selected d2 board.
 
-Notes on each check:
-
-- *Host header.* The allowed set is =<bound host>:<port>=, =127.0.0.1:<port>=
-  and =localhost:<port>=, lowercased, with brackets around an IPv6 host.
-  This blocks DNS rebinding: a foreign page whose name re-resolves to
-  127.0.0.1 is same-origin with the preview, but its requests still carry
-  its own name in =Host=. The check runs before routing, so it covers =/=,
-  =/events= and =/asset=, the routes that return file content, and every
-  POST.
-- *Origin.* Any page open in the browser can send a simple POST to a local
-  port (CSRF) without a CORS preflight. The browser sets =Origin= on every
-  POST, and a page cannot forge it, so only the preview page itself passes.
-  The allowed origins are the allowed hosts with =http://= in front.
-- *POST body.* =Content-Type= must be =application/json=, which would force
-  a preflight on a cross-origin request; the server never answers one. A
-  =Content-Length= is required and =Transfer-Encoding= is refused (411). The
-  body may be at most 4 KiB (413) and must decode to a JSON object (400).
-- *Static files.* =/vendor/= and =/style/= serve from =assets/=. Only
-  =.js=, =.css= and =.woff2= are served, and every path segment must start
-  with a letter, digit or underscore. That rules out =..= and dotfiles.
-- *Page scripts.* Raw HTML from the Org file reaches the page as is, so an
-  =onerror= or =javascript:= in it would run in the preview origin and
-  could read =/asset= and =/events=. =GET /= therefore carries
-  =page.csp=: =script-src 'self'= plus the hash of the inline client
-  script, =object-src 'none'= and =base-uri 'none'=. Styles, iframes and
-  images from raw HTML still work. The hash is computed from
-  =client_script= when the module loads, so editing the script keeps it
-  valid.
-- *Linked images.* =/asset= serves only the paths the current page links:
-  =asset.rewrite()= returns them with the fragment as absolute paths of
-  the rendered file, and =asset.serve()= refuses any other =p= by name. A
-  buffer switch before the next render therefore cannot resolve the old
-  page's links against the new file. =p= is relative to the file's directory
-  or absolute. The file decides what is served, wherever it lies; that is
-  safe because of the page CSP, as nothing from the file can read an image
-  and send it on. Only regular files whose resolved path has an image
-  extension are served (png, jpg, gif, svg, webp, avif, apng, bmp, ico).
-- *Response headers.* Every 200 and 403 from =/asset= carries
-  =Content-Security-Policy: sandbox= and =X-Content-Type-Options: nosniff=.
-  An SVG opened as a page instead of through =<img>= would otherwise run
-  its scripts in the preview origin and could read =/events=.
-- *Header injection.* =respond()= strips CR and LF from every extra header
-  name and value, so a value cannot start its own header or the body.
-
-=asset.rewrite()= runs on each fragment before the push. It changes the
-=src= of every =<img>= that names a local file to ~/asset?p=<encoded
-path>~. It first decodes HTML entities and strips a =file://= prefix.
-Sources with a URL scheme, a leading =//= or a leading =#= stay as they
-are. The page lives at =/=, so without this rewrite a relative =src= would
-resolve against the server instead of the file. The rewritten paths become
-=state.images=, the list =/asset= checks.
-
-A path the page does not link answers 403 whether it exists or not. For a
-linked path, a missing file answers 404 and an existing non-image 403, so
-the file's own links can be probed for existence, nothing else.
-
-* Browser side
-
-=page.build()= emits the shell once per page load: stylesheets,
-=<main id="org-preview-root">= with the current fragment, the overlay
-=<dialog>= and the client script. After that the page receives only SSE
-messages, and sends only the POSTs described under Links and following
-and Scroll sync.
-
-** Rendered nodes survive live updates
-
-The client keeps a =renderers= array. Each entry names a node the backend
-emits and a function that rewrites that node's contents in place:
-
-| Selector      | Renderer                                              |
-|---------------+-------------------------------------------------------|
-| =span.math=   | =katex.render=, display mode if the node has =display= |
-| =pre.mermaid= | =renderDiagram=, Mermaid 12; not on a code tab         |
-| =pre.d2=      | =renderD2=, SVG from the =/d2/= routes; not on a code tab |
-
-When a renderer runs, it stores the backend HTML of the node in
-=data-org-preview-src=. The next SSE message still contains the source,
-not the rendered output. A plain morphdom patch would reset every rendered
-node on every keystroke. =onBeforeElUpdated= prevents that:
-
-- The stored source equals the new backend node: skip the node.
-- The source changed: skip the node too, queue it, and after the patch call
-  its renderer with the new source. The node shows its old output until the
-  renderer replaces it.
-- Everything else goes to morphdom as usual. A =<details>= keeps its =open=
-  state, since the backend never emits =open=. A block with tabs keeps its
-  =data-tab=, =data-wrap= and a d2 block's =data-board= the same way.
-
-After each patch, =renderNew()= renders every matching node that has no
-=data-org-preview-src= yet, which covers nodes that appeared with this
-update.
+Everything that must never be patched sits outside =<main>=: the fullscreen
+view, the cursor marker and the theme picker.
 
 ** Src blocks with tabs
 
-The Lua filter wraps a src block in =div.org-preview-tabs= when there is
-something to render: a markup language pandoc reads (=markdown=, =md=,
-=gfm=, =org=, =asciidoc=, =adoc=, =rst=), =mermaid= or =d2=. The wrapper holds a
-tab bar, =div.org-preview-preview= and =div.org-preview-code= with the
-block as pandoc writes it. For markup the filter renders the preview
-itself with =pandoc.read=, in the same pandoc run. A format this pandoc
-cannot read leaves the block as it is. For Mermaid the preview pane holds
-the block once more, and the client draws it there; its copy on the code
-tab stays code. For d2 the copy in the preview pane carries the SHA1 of
-the source as =data-d2=.
+The filter puts markup, Mermaid and d2 blocks on two tabs, the result and the
+code. It renders markup such as Markdown or AsciiDoc in the same pandoc run,
+so a snippet needs no extra process.
 
-A snippet is an example, not part of the document. The filter clears the
-ids of its headings and marks them =unlisted=, so they stay out of the TOC
-and out of the headings scroll sync counts. Raw HTML in it becomes code
-instead of markup that could break the page. Its links go through the same
-=Link= function as the document's.
+A snippet is an example and not part of the document. Its headings get no id
+and stay out of the table of contents, and raw HTML in it appears as code.
 
-The filter emits =data-tab="preview"= and =data-wrap="on"=. A click on the
-tab bar changes them in the page, =org.css= shows the matching pane and
-wraps lines. The buttons carry no inline handlers, which the CSP would
-block; one listener on =<main>= handles them. A custom backend does not
-run the filter and gets no tabs.
+** Themes and stylesheets
 
-** Mermaid rendering
+A theme is a preset of palette, shape and fonts. =org.css= contains the
+palettes and shapes. =theme.js= draws the picker and switches between them by
+setting attributes and variables on =<html>=. It is the plugin's own code,
+although it lies in =assets/vendor/=.
 
-Mermaid is initialized with =startOnLoad: false=, =securityLevel: 'strict'=
-and =suppressErrorRendering: true=. The previewed file may come from
-someone else, so labels are sanitized and click handlers are off. The theme
-(=dark= or =default=) follows =prefers-color-scheme= once, at page load. A
-switch of the OS theme takes effect on the next page load.
+The =theme= option applies until the reader picks a theme. The browser stores
+only what the reader changed in the picker, and from then on that wins.
+Stylesheets from the =css= option load after the plugin's own and can override
+them.
 
-The =mermaid_style= option picks the layout and look. =classic=, the
-default, sets =layout: dagre= and =look: classic=. =modern= passes nothing
-and keeps Mermaid 12's defaults (ELK layout, neo look). =page.build()= writes the style
-as JSON into =data-org-preview-mermaid= on =<body>=, and the client merges
-it into every =mermaid.initialize()= call. =:OrgPreviewMermaidToggle=
-flips the style in Neovim and pushes it as a named =mermaid= SSE event. The
-page then initializes Mermaid again and renders every diagram from its
-stored =data-org-preview-src=. An event with the style the page already
-has does nothing. The toggle lasts until the next =setup()=, which resets it
-to the option and pushes that.
+Diagrams take light or dark when the page loads. The picker reloads the page
+when the reader switches; a change in the operating system shows up at the
+next load.
 
-=renderDiagram= renders offscreen and swaps the SVG in only on success. A
-=WeakMap= records the newest render id per node, and a render that finishes
-after a newer one started for the same node is discarded. The SVG goes
-through =DOMParser= before insertion, so a =<script>= in it stays inert.
-Mermaid can leave a scratch node in =<body>= when a render fails, so the
-client removes it in a =finally=.
+* Diagrams
 
-On an error, the node keeps its previous output, which is the last good SVG
-or the plain source before the first success. A
-=div.org-preview-diagram-error= with the message goes above it and stays
-until the next successful render.
+Mermaid and d2 blocks look the same to the reader, but they are drawn in
+different places: Mermaid in the page, d2 in Neovim. See
+[[#mermaid-runs-in-the-page-d2-in-neovim][Mermaid runs in the page, d2 in Neovim]].
 
-What a diagram node shows after each render. A render starts when the node
-appears, when its source changes, or when the Mermaid style switches. A
-node with unchanged source is skipped by morphdom and not rendered again.
-A node starts as source text when the backend emits a =pre.mermaid=, and
-is gone when its block is removed.
+** Mermaid
 
-| Render   | Before the first success | After a success            |
-|----------+--------------------------+----------------------------|
-| succeeds | SVG                      | new SVG                    |
-| fails    | source text, error above | last good SVG, error above |
+The client draws each block offscreen and swaps the SVG in when it is done. If
+a newer drawing of the same block has started meanwhile, the older one is
+dropped.
 
-** d2 rendering
+=mermaid_style= picks Mermaid's layout and look: dagre with the classic look, or
+ELK with the neo look. =:OrgPreviewMermaidToggle= pushes the other style to the
+page, which draws all diagrams again from their stored source.
 
-d2 runs in Neovim, not in the page. The filter writes each d2 block's source
-to =<sha1>.d2= in the cache, =stdpath("cache")/org-preview/d2/<pid>/=, which
-=backends.lua= passes to pandoc as =ORG_PREVIEW_D2_DIR=. The SHA1 covers the
-note's directory and the source, since imports and images are relative: the
-same block in two directories is two diagrams. For a source with imports it
-also covers =d2.revision=, which goes up when a =.d2= file is saved in
-Neovim: the page then asks for the diagram anew. A file changed outside
-Neovim is not noticed. =start()= creates the cache and =stop()= removes it.
+** d2
+:PROPERTIES:
+:CUSTOM_ID: d2
+:END:
 
-The page asks =boards.json= for its effective scheme. The first request
-queues a run; later ones while it waits or runs get 202 too. One run
-renders every board: d2 writes one file, or a folder with =index.svg= for
-Root and a file or folder per child board. Success counts only by exit
-status; the output then moves to =<sha1>-<scheme>/= with =boards.json=,
-an error to =<sha1>-<scheme>.err=. Either way a =d2= SSE event with hash
-and scheme, not replayed, tells the page to ask again.
+A d2 diagram takes a detour, because pandoc, Neovim and the page each do a
+part. This is the first time a diagram is drawn:
 
-The flags come from the diagram's =vars.d2-config=: no =layout-engine=
-means =--layout=tala --tala-seeds=1=; the theme is =theme-id= (light) or
-=dark-theme-id= (dark), else 0 and 200. =--dark-theme= always repeats
-=--theme=: a =dark-theme-id= would otherwise put a =prefers-color-scheme=
-rule into the SVG that follows the OS instead of the page. =--bundle=false=
-leaves icon URLs to the browser, so d2 never goes to the network.
+#+begin_src mermaid
+sequenceDiagram
+  participant D as d2
+  participant N as Neovim
+  participant P as Page
+  Note over N: pandoc filter<br/>source into the cache<br/>block gets a hash
+  N->>P: SSE fragment
+  P->>N: GET boards for the hash
+  N-->>P: 202, not ready
+  N->>D: source on stdin
+  D-->>N: one SVG per board
+  N->>P: SSE d2, ask again
+  P->>N: GET boards for the hash
+  N-->>P: 200, list of boards
+  P->>N: GET the selected board
+  N-->>P: SVG
+#+end_src
 
-=boards.json= lists ={path, parent, kind, name}=, Root first. The files say
-which boards exist; kind and the order of steps come from a parse of the
-source, since d2 names a kind folder only where a board has children of
-several kinds, and its folders are alphabetical.
+The page asks for light or dark, and each has its own result. =d2.lua= queues the
+runs and starts at most two at once. If the result is already in the cache, the
+first request gets the list right away.
 
-=renderD2= shows the board in =data-board= of the tabs wrapper, or its
-nearest ancestor still there, else Root. A diagram with more than one board
-gets =nav.org-preview-boards= inside the =pre=: a breadcrumb whose =›= open
-the children (layers and scenarios) of the board before them, and a stepper
-that keeps its place, disabled where a board has no steps. Keys move along
-three axes, level, siblings and steps (=boardMoves=): always in the
-fullscreen view, in the page only with the focus in the bar, and never while
-a menu is open. A click on an =<a>= in the SVG is resolved against the
-current board's file; a board path selects that board, =http=, =https= and
-=mailto= open in a new tab, anything else does nothing. An =<image>= that
-fails to load becomes a dashed frame with its URL as =<title>=.
+The hash covers the source and the directory of the file, because imports and
+images are relative. For a source with imports it also changes whenever you
+save a =.d2= file in Neovim. A file changed outside Neovim goes unnoticed.
 
-** Fullscreen overlay
+One run draws all boards of a diagram. d2's output decides which boards exist;
+their kind and the order of steps come from a small parser for the source,
+because the output does not reliably contain them.
 
-A click on a rendered diagram (a =pre.mermaid= or =pre.d2= with an =svg=
-child, not on a link or the board navigation inside it) opens a copy of the SVG in =<dialog
-id="org-preview-overlay">=. The dialog sits after =<main>=, so morphdom
-never patches or removes it. The copy is a snapshot taken on open: live
-updates change the diagram in the page but leave an open view alone.
+Layout and theme in the diagram's own =d2-config= win over the plugin's
+defaults, so a diagram looks the same here as in other tools. The default layout
+engine is [[https://d2lang.com/tour/tala][TALA]], which comes with d2 and decides where the shapes go.
 
-- The wheel zooms around the cursor by changing the copy's =viewBox=. The
-  zoom stays between 1/4 and 40 times the fitted scale.
-- A drag with the primary button pans. Each move applies the step since the
-  last event, so zooming mid-drag holds the position.
-- /Fit/ restores the initial =viewBox=. /Download SVG/ saves the diagram as
-  rendered in the page, named =diagram-<n>.svg= by its position; a d2 board
-  other than Root adds its path, =/= as =-=.
-- A d2 view carries the board navigation in its bar. A board change there,
-  by button, link or key, changes the block too and fits the new board.
-- /Close/, Esc or a click on the backdrop closes the view. A drag that
-  starts on the stage and ends on the backdrop does not close it.
+** Fullscreen view
+
+The fullscreen view shows a copy of the SVG, outside =<main>=. Live updates
+change the diagram in the page and leave an open view alone.
 
 * Links and following
+:PROPERTIES:
+:CUSTOM_ID: links-and-following
+:END:
 
-** Following the active buffer
+The preview follows the active buffer. Entering another Org or Markdown buffer
+switches the preview to it, unless =follow= is off or the =on_navigate= hook
+takes the buffer over.
 
-A =BufEnter= autocmd in the =org-preview= augroup hands every entered buffer
-to =follow()=. It ignores the previewed buffer, buffers with a =buftype=
-(help, terminals) and file types other than =org= and =markdown=. Then the
-=on_navigate(bufnr, filetype)= hook runs, if set; =true= means the hook took
-the buffer over and the preview stays. Last, =backends.get()= resolves the
-backend for the file type. A custom backend refuses markdown, and the
-buffer is then skipped without a message. Otherwise =preview()= points the
-state at the buffer, recreates the =org-preview-buffer= augroup with the
-render, scroll sync and =BufUnload= autocmds on it, and renders.
-
-The =follow= option turns this on or off. =:OrgPreviewFollowToggle= flips
-it until the next =setup()=; switched on, it follows the current buffer
-right away.
-
-** A link click
-
-The filter gives every link the browser cannot follow a =data-org-link=
-attribute with the Org target. Web links (=http=, =https=, =mailto=),
-=#anchors= and =//= links stay plain. pandoc drops the =file:= prefix, so
-a target without a scheme is a file link and gets it back. For such a link
-the =#fragment= goes and =%XX= escapes are decoded, as markdown links are
-URLs. The Org reader turns
-=[[*Heading]]= into a span, which the filter makes a link again.
-
-One followed link, from the click to the scrolled page:
+Links build on that. A click asks Neovim to open the target, and the preview
+follows as it would for any other buffer:
 
 #+begin_src mermaid
 sequenceDiagram
@@ -456,194 +320,323 @@ sequenceDiagram
   Note over P: scroll to the heading
 #+end_src
 
-=links.parse()= is the allowlist. It accepts =id:<id>=, =*heading= and
-=#custom-id= in the same file, and =file:<path>[::<search>]=. Everything
-else, =shell:= and =elisp:= included, answers 403 with a message in Neovim.
-A target is at most 1024 bytes without control characters.
+The filter marks every link the browser cannot open itself with its Org target.
+Neovim decides what happens with it, see [[#links-go-through-an-allowlist][Links go through an allowlist]].
 
-- *id: links.* =orgmode.find_id()= asks nvim-orgmode's file index for the
-  file or heading with that =ID= property. It uses only the two property
-  queries, not nvim-orgmode's own link following, which would try every
-  registered link type. A missing or duplicate id answers 404, and so does
-  a missing nvim-orgmode.
-- *File links.* =links.resolve_path()= resolves the path against the
-  linking file and requires an existing regular file below its project
-  root (=asset.root()=), by realpath.
-- *Searches.* =links.find()= takes =*heading=, =#custom-id= (the heading
-  above the property), a line number, or text: a =<<target>>=, then a
-  heading title, then the first occurrence. A miss answers 404.
-
-=open_link()= then records the heading above the target line in
-=state.reveal=. In the window the page and Neovim share (see Scroll
-sync), or the current one, it sets the jump mark (=m'=), switches the window to the
-target buffer and moves the cursor. A switch the window refuses answers
-409. The switch
-fires =BufEnter=, the preview follows, and its render pushes the fragment
-and then a =reveal= event with the heading, or =null= for the top. A link
-inside the previewed buffer renders once more just for the reveal. When
-the buffer is not followed (=follow= off, or =on_navigate= took it), the
-reveal is dropped. The page finds the heading by its text, with priority
-cookies, tags and emphasis markers left out on both sides.
-
-** Back and Forward
-
-Each followed link adds a browser history entry with a position counter
-=orgPreview=. On =popstate= the page sends the difference to the entry it
-came from as =POST /jump= with a =delta=, and Neovim runs that many =C-o=
-(negative) or =C-i= in that same window. The preview follows the
-buffer the jump lands in. =jump= takes a nonzero integer up to 100, else
-400. Entries without the counter, such as =#anchors= inside the page,
-stay the browser's own. Jumps made in Neovim add no browser history.
+A followed link is a normal jump in Neovim and also an entry in the browser's
+history. Back and Forward in the browser run =C-o= and =C-i= in Neovim. Jumps
+made in Neovim do not appear in the browser's history.
 
 * Scroll sync
+:PROPERTIES:
+:CUSTOM_ID: scroll-sync
+:END:
 
-Neovim and the page show the same place. Three things move it: the cursor
-or the view in Neovim, a scroll in the page, and a text selection in the
-page. =sync = false= or =:OrgPreviewSyncToggle= turns all of it off; the
-page is told with a =sync= event ={on: false}= and hides its marker.
+Neovim and the page show the same place, whichever side you move:
 
-** Anchors
+| You do this                         | Message        | The other side                                                         |
+|-------------------------------------+----------------+------------------------------------------------------------------------|
+| Move the cursor or scroll in Neovim | SSE =sync=     | The page scrolls to the same place and moves its marker                |
+| Scroll the page                     | =POST /scroll= | The window scrolls, the cursor moves only if it would leave the window |
+| Select text on the page             | =POST /select= | The cursor jumps to the text                                           |
 
-pandoc's Org reader keeps no source positions, so the HTML cannot say which
-line made which node. Both sides agree on an anchor instead: the number of
-an exported heading and the fraction of its section, measured to the middle
-of a line. Section 0 is the text before the first heading. Neovim maps
-lines with =sync.line_to_anchor()= and =anchor_to_line()=; the page maps
-pixels with the tops of the =h1= to =h6= that carry an =id= inside =<main>=,
-which are the headings pandoc wrote.
+** Finding the place
 
-The count only matches if Neovim skips what pandoc skips.
-=sync.exported_headings()= mirrors pandoc's export rule in one place:
-subtrees under a =COMMENT= heading or with an exclude tag go (=noexport=,
-replaced by =#+EXCLUDE_TAGS:= when set), headings deeper than level 6
-or than =#+OPTIONS: H:n= do not count, and stars inside a closed =#+begin_= block are text. A
-toggle that shows comments in the preview would change this function.
-Markdown counts ATX and setext headings.
+A message names a place in two steps. The *anchor* is rough: the number of the
+heading and how far into its section the place is. The *words* at that place
+make it exact. The receiving side looks for them inside the section and uses
+the anchor when it finds none.
 
-** Neovim to the page
+From Neovim to the page, words are only sent for Org. Markdown relies on the
+anchor.
 
-=CursorMoved= on the previewed buffer, and =WinScrolled= on any window
-that shows it, push a =sync= event with the anchor of the cursor line and
-the cursor's height in the window (=ratio=, 0 top to 1 bottom). The window
-may scroll while another one is current, as a picker does. A 30 ms
-throttle reads the cursor when it fires; an unchanged event is not sent
-again, and the last one is replayed to a page that connects later. The page
-scrolls the anchor to =ratio= of its viewport and moves a bar in the left
-margin there.
+Both sides must count the same headings. pandoc leaves some out, for example
+those tagged =noexport=, so =sync.exported_headings()= repeats pandoc's rules.
+*If the two disagree, every position after that heading is wrong.* A change to
+what the preview shows has to change this function too.
 
-** The page to Neovim
+** Avoiding echoes
+:PROPERTIES:
+:CUSTOM_ID: avoiding-echoes
+:END:
+
+Each side reacts to the other, so one scroll could bounce back and forth. Three
+rules prevent that:
+
+- The page reports a scroll only shortly after input from the reader. Scrolls
+  it made itself, or that a late diagram caused, stay unreported.
+- Neovim remembers the view that a message from the page produced, and sends
+  nothing while that view is still showing.
+- After a scroll or selection in the page, the page leads for 500 ms. Neovim
+  does not report its own movements during that time.
+
+The third rule matters when a plugin scrolls the window smoothly, in many small
+steps:
+
+#+begin_src mermaid
+sequenceDiagram
+  participant N as Neovim
+  participant P as Page
+  Note over P: reader scrolls
+  P->>N: POST /scroll, anchor and words
+  Note over N: window moves in steps<br/>nothing is sent<br/>until it rests for 500 ms
+  N->>P: SSE sync, marker only
+  Note over P: marker moves<br/>page stays
+#+end_src
+
+Each step starts the 500 ms over. When the window rests, Neovim sends the
+position for the marker only, so the page stays where the reader left it. For
+the reason, see [[#the-page-leads-while-the-reader-scrolls][The page leads while the reader scrolls]].
+
+Scrolling, selections and links all use the same window: the current one if it
+shows the document, otherwise the one that showed it last.
+
+* Security
+:PROPERTIES:
+:CUSTOM_ID: security
+:END:
+
+Two things are not trusted: *the document*, which may come from someone else,
+and *other websites* open in the same browser, which can send requests to a
+local port. There is no login. The server listens on =127.0.0.1=, and everyone
+who can reach the port can read the preview.
+
+** What the document may do
+
+- *It runs no scripts.* Raw HTML reaches the page as it is, but the page's
+  Content-Security-Policy only allows the plugin's own script files and the
+  one inline client, identified by its hash. A second inline script or an
+  =onclick= in generated HTML would be blocked too.
+- *It shows only the images it links.* =/asset= serves exactly the images in
+  the published render, wherever they are on disk. Any other path gets a 403,
+  whether the file exists or not. The document can thus point at any image,
+  which is safe only because no script of its own could read and send it.
+- *Its SVGs stay inert.* Diagrams are parsed apart from the page before they
+  are inserted. SVG files are served with a sandbox policy, so they run
+  nothing when opened on their own.
+- *Its links run no commands*, see [[#links-go-through-an-allowlist][Links go through an allowlist]].
+
+** What other websites may do
+
+Every request passes these checks before a handler sees it:
 
 #+begin_src mermaid
 flowchart TB
-  cursor["cursor moves or window scrolls"]
-  view["page scrolls the anchor to the same height"]
-  scrollb["reader scrolls the page"]
-  win["window scrolls, cursor stays"]
-  sel["reader selects text"]
-  jumpc["cursor on the text"]
-  cursor -->|SSE sync| view
-  scrollb -->|POST /scroll| win
-  sel -->|POST /select| jumpc
+  host["Host check"]
+  host -.->|other host| r403["403"]
+  host -->|allowed host| method["method"]
+  method -->|GET| route["route by path"]
+  method -.->|other method| r400["400"]
+  method -->|POST| checks["POST checks"]
+  checks -->|JSON object| msg["message handler"]
 #+end_src
 
-A scroll counts as the reader's only within 500 ms of a wheel, key, pointer
-or touch event, or while a button is held. Scrolls the page made for a
-=sync= event, and those the layout makes (a patch, a late diagram), are not
-sent. =POST /scroll= carries the anchor at the viewport height that matches
-how far the page is scrolled, so both reach the ends together. Neovim puts
-that line at the same height of the window, counting wrapped lines and
-closed folds by their rows, and moves the cursor only as far as
-=scrolloff= forces.
+- *Host* stops DNS rebinding. A foreign page can make its own name point at
+  =127.0.0.1=, but its requests still carry that name.
+- *Origin* stops foreign pages from sending messages to Neovim. The browser
+  sets it on every =POST=, and a page cannot forge it.
+- *Content type and size* are checked as well. The body must be a small JSON
+  object.
 
-=POST /select= carries the anchor of the selection's first line and its
-text. =sync.find_in_section()= looks the words up in that section, with
-markup and line breaks allowed between them, and takes the match nearest
-the anchor; without one the anchor's line is used. Neovim sets the jump
-mark, shows the buffer if needed and puts the cursor on line and column.
+The checks are in =server.lua= and apply to all routes. A new message type gets
+them for free.
 
-Both handlers use one window: the current one if it shows the previewed
-buffer, else the one that last did, else the first that does. Links and
-Back and Forward use the same one. =/scroll= without such a window does
-nothing; =/select= opens the buffer in the current window.
+* Error handling
+:PROPERTIES:
+:CUSTOM_ID: error-handling
+:END:
 
-After either handler, =state.sync_quiet= holds the window, cursor line and
-top line. Pushes are skipped while the view is still that one, so Neovim
-does not send the page back where it already is. When =/scroll= had to
-move the cursor, Neovim sends a =sync= event with =scroll: false=, which
-moves only the marker.
+One rule applies everywhere: *an error never removes what was readable before.*
 
-For 500 ms after each =/scroll= and =/select= the page leads: Neovim sends
-no =sync= event of its own, only the marker-only one =/scroll= sends. A
-smooth-scroll plugin in Neovim walks the window's view, and with it the
-cursor, to the new place in steps, each one a =WinScrolled= with a view the
-guard does not know. Without the lead, each step would pull the page back
-towards where it was, and move the marker from where the reader selected to
-the interpolated place of the cursor line.
+| What fails                   | What the reader sees                                          |
+|------------------------------+---------------------------------------------------------------|
+| pandoc on single lines       | The document, those lines as plain text, a banner naming them |
+| pandoc on the whole document | The last good content under a banner with the error           |
+| A Mermaid or d2 diagram      | The last good drawing, or the source, under the error         |
+| A link                       | The page stays as it is, Neovim shows a message               |
 
-* Preview lifecycle
+pandoc rejects a whole document because of one bad line, which happens often
+while typing. =backends.lua= then looks for the line: it renders shorter and
+longer beginnings of the document until it has the shortest one that fails.
+The last line of that is the culprit. It is replaced by a harmless version
+and the document renders again. Only the text sent to pandoc changes, never
+the file. See [[#a-broken-line-does-not-stop-the-preview][A broken line does not stop the preview]].
 
-One Neovim instance has at most one server and previews one buffer at a
-time. =:OrgPreview= in another buffer keeps the server and switches the
-previewed buffer: it recreates both augroups, clears the fragment, pushes
-the current Mermaid style and renders. Following another buffer switches
-the same way, without the style push. The style push matters for a tab that
-stayed open while the server was down and the style was toggled. The browser opens (=vim.ui.open=, if =open= is set) only when
-=start()= actually started the server.
+Neovim reports each distinct error once and not on every keystroke.
 
-The states of one preview, and the events that move it between them.
-Edits, reloads, following another buffer and =:OrgPreview= in another
-buffer keep it in Previewing.
+* Design decisions
 
-#+begin_src mermaid
-stateDiagram-v2
-  [*] --> Stopped
-  Stopped --> Previewing: OrgPreview, OrgPreviewToggle
-  Previewing --> UnloadCheck: BufUnload
-  UnloadCheck --> Previewing: buffer loaded again
-  UnloadCheck --> Stopped: buffer stays unloaded
-  Previewing --> Stopped: OrgPreviewStop, OrgPreviewToggle, VimLeavePre
-#+end_src
+** The server runs inside Neovim
+:PROPERTIES:
+:CUSTOM_ID: the-server-runs-inside-neovim
+:END:
 
-=:e!= unloads and reloads the same buffer. It fires =BufUnload= but no
-=TextChanged=. The =BufUnload= handler therefore defers its decision with
-=vim.schedule=, and stops the preview only if the buffer is still the
-previewed one and still not loaded by then. =BufReadPost= then renders the
-reloaded text. =FileChangedShellPost= covers a reload after the file was
-written outside Neovim.
+=server.lua= is an HTTP server on =vim.uv=, in the Neovim process. There is no
+separate Node or Python process to install, start or stop, and handlers can use
+buffers and windows directly.
 
-=stop()= stops and closes both timers, deletes both augroups, closes every SSE
-client and the listening socket, removes the d2 cache with its queued runs,
-and clears the buffer, backend, fragment, last error, pending reveal and the
-sync state. The remembered port
-survives, and so do the Mermaid style, follow and sync switches. A render still in flight
-finds =server.running()= false and publishes nothing.
+The cost is a hand-written server, which implements only what the page needs.
+It receives data in a context where Neovim's API is off limits, so it passes
+each request to the main loop with =vim.schedule= before a handler runs.
 
-* Assets and vendoring
+** Updates use SSE, messages back use POST
+:PROPERTIES:
+:CUSTOM_ID: updates-use-sse-messages-back-use-post
+:END:
 
-The page loads nothing from a CDN except the configured stylesheets. The
-default is water.css from jsDelivr, so the preview without network falls
-back to the plugin's own styles.
+Neovim pushes to the page over one Server-Sent Events stream. SSE only goes one
+way, so the page answers with ordinary =POST= requests, one route per message
+type. The browser reconnects an SSE stream on its own, which is why a tab
+survives a restart of the preview.
 
-=assets/vendor/VERSIONS= pins every third-party file, one per line:
-=<package>@<version> <path in the npm package> [<target>]=. =just vendor=
-(=scripts/vendor.sh=) downloads each file from jsDelivr into
-=assets/vendor/=. It writes to a =.part= file first, so a failed download
-leaves the old file in place. Targets carry no version, so a version bump
-changes =VERSIONS= and the vendored files but no code. The pinned set is
-morphdom 2.7.8, KaTeX 0.18.9 (script, stylesheet, woff2 fonts) and
-Mermaid 12.0.0, each with its license.
+The cost is two mechanisms instead of one, and a new connection for every
+message from the page.
 
-=just highlight-css= (=scripts/highlight-css.sh=) generates
-=assets/style/highlight.css=. pandoc emits highlighting CSS for one style
-per run, so the script runs it twice (=pygments= for light, =breezedark=
-for dark) and wraps each result in a =prefers-color-scheme= media query.
-That happens once at development time, not on every render.
+** The page is patched in place
+:PROPERTIES:
+:CUSTOM_ID: the-page-is-patched-in-place
+:END:
 
-The page links stylesheets in this order, so later ones override earlier
-ones:
+Replacing the page's content on every edit would lose the scroll position, open
+=<details>= and every drawn formula or diagram. The client uses the library
+[[https://github.com/patrick-steele-idem/morphdom][morphdom]] instead, which changes only the nodes that differ.
 
-1. =/vendor/katex.min.css=
-2. =/style/highlight.css=
-3. =/style/org.css= (TODO keywords, priorities, tags, callout blocks,
-   diagram error and overlay)
-4. every URL in the =css= option, water.css by default
+The cost is that drawn nodes need the special treatment described in
+[[#live-updates][Live updates]].
+
+** Positions are headings and words
+:PROPERTIES:
+:CUSTOM_ID: positions-are-headings-and-words
+:END:
+
+pandoc's Org reader keeps no source positions, so the HTML cannot say which
+line it came from. A heading number and a fraction work for any document, but
+large headings, images and wrapped paragraphs shift them. The words at the
+place correct that.
+
+The cost is a copy of pandoc's export rules in =sync.lua=, which can fall
+behind a new pandoc version.
+
+** The page leads while the reader scrolls
+:PROPERTIES:
+:CUSTOM_ID: the-page-leads-while-the-reader-scrolls
+:END:
+
+After a scroll or selection in the page, Neovim holds back its own position until
+its window rests. [[#avoiding-echoes][Avoiding echoes]] shows the sequence.
+
+Smooth-scroll plugins are the reason. They move the window in many small steps,
+and each step would look like a new scroll in Neovim and pull the page back
+against the reader.
+
+The cost is that a cursor movement right after scrolling the page reaches it
+with a short delay, and moves the marker but not the page.
+
+** Links go through an allowlist
+:PROPERTIES:
+:CUSTOM_ID: links-go-through-an-allowlist
+:END:
+
+=links.lua= accepts =file:=, =id:=, headings and custom ids. It refuses
+everything else, including =shell:= and =elisp:=. A file link must point to a
+text file inside the document's project, which is its Git repository or, without
+one, its directory.
+
+For =id:= the plugin only asks nvim-orgmode where the id is, and jumps itself.
+Letting nvim-orgmode follow the link would try every registered link type,
+including the user's own.
+
+The cost is that custom link types do not work from the page.
+
+** A broken line does not stop the preview
+:PROPERTIES:
+:CUSTOM_ID: a-broken-line-does-not-stop-the-preview
+:END:
+
+While you type, the document is often invalid for a moment. Showing one line as
+plain text is more useful than an error in place of the whole document.
+
+The cost is several extra pandoc runs, but only while there is an error. After
+ten broken lines the plugin gives up and shows the error.
+
+** Mermaid runs in the page, d2 in Neovim
+:PROPERTIES:
+:CUSTOM_ID: mermaid-runs-in-the-page-d2-in-neovim
+:END:
+
+Each tool runs in the environment it was made for.
+
+Mermaid is a JavaScript library and needs a browser to measure text and lay out
+a diagram. Its own command line tool starts a headless browser for that. The
+preview already has a browser open, and a Mermaid block needs no other files.
+
+d2 is a command line program that reads files: a diagram can import others and
+show local images, relative to the document. Neovim can run it in the right
+directory. d2 also has a build for the browser, but a page cannot read files, so
+the server would have to find the imports and hand them out.
+
+The cost is two ways to draw a diagram. For d2 it is also an optional program to
+install, and the detour with cache, hash and second request described under
+[[#d2][d2]].
+
+** Third-party files are in the repository
+:PROPERTIES:
+:CUSTOM_ID: third-party-files-are-in-the-repository
+:END:
+
+The libraries and fonts listed under [[#dependencies][Dependencies]] are in =assets/vendor/=.
+The page loads nothing from a CDN, so the preview works offline. Plugin managers
+install by cloning, so the files are there without a build step.
+
+=assets/vendor/VERSIONS= pins each file, and =just vendor= downloads them. The
+file names carry no version, so an update changes no code.
+
+The cost is a larger repository.
+
+* HTTP interface
+:PROPERTIES:
+:CUSTOM_ID: http-interface
+:END:
+
+| Request                               | Purpose                                 | Handled by   |
+|---------------------------------------+-----------------------------------------+--------------|
+| =GET /=                               | The page with the current content       | =page.lua=   |
+| =GET /events=                         | The SSE stream                          | =server.lua= |
+| =GET /vendor/…=, =GET /style/…=       | Scripts, fonts and stylesheets          | =init.lua=   |
+| =GET /asset?p=…=                      | An image the document links             | =asset.lua=  |
+| =GET /d2/<hash>/<scheme>/boards.json= | The boards of a diagram; starts the run | =d2.lua=     |
+| =GET /d2/<hash>/<scheme>/<board>.svg= | One board                               | =d2.lua=     |
+| =POST /open=                          | Follow a link                           | =init.lua=   |
+| =POST /jump=                          | Go back or forward                      | =init.lua=   |
+| =POST /scroll=                        | The reader scrolled                     | =init.lua=   |
+| =POST /select=                        | The reader selected text                | =init.lua=   |
+
+Messages on the SSE stream:
+
+| Event     | Meaning                                   | Sent again to a new tab |
+|-----------+-------------------------------------------+-------------------------|
+| (no name) | The document as an HTML fragment          | yes                     |
+| =sync=    | Neovim's position, or that sync is off    | yes                     |
+| =mermaid= | Mermaid's layout and look                 | yes                     |
+| =reveal=  | Scroll to a heading after a followed link | no                      |
+| =d2=      | A run has ended, ask again                | no                      |
+
+* Dependencies
+:PROPERTIES:
+:CUSTOM_ID: dependencies
+:END:
+
+The plugin runs in Neovim 0.10 or newer and calls [[https://pandoc.org][pandoc]] to turn the document
+into HTML. Two more dependencies are optional:
+
+- [[https://d2lang.com][d2]] 0.9.0 or newer draws d2 diagrams.
+- [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]] finds the targets of =id:= links.
+
+Three JavaScript libraries come with the plugin and run in the page:
+
+- [[https://github.com/patrick-steele-idem/morphdom][morphdom]] patches the page after an edit.
+- [[https://katex.org][KaTeX]] typesets math.
+- [[https://mermaid.js.org][Mermaid]] draws Mermaid diagrams.
+
+The fonts of the themes are included too. See
+[[#third-party-files-are-in-the-repository][Third-party files are in the repository]].
