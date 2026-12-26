@@ -11,38 +11,35 @@ text in the preview.
 
 Companion plugin to [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]] (not required).
 
-- No Node, no Python: the HTTP server is pure Lua on =vim.uv=, updates go
-  out as Server-Sent Events, the page patches only the changed nodes and
-  keeps its scroll position.
-- pandoc does the Org → HTML conversion (TODO keywords, tags, tables,
-  footnotes, src blocks with highlighting, table of contents). Math is
-  rendered with KaTeX, =#+begin_src mermaid= blocks as Mermaid diagrams,
-  =#+begin_src d2= blocks with the =d2= CLI, citations with =--citeproc=
-  from =#+bibliography:=. Src blocks in Markdown, Org, AsciiDoc or
-  reStructuredText, Mermaid and d2 blocks show rendered, with the code on a
-  second tab. A d2 diagram with layers, scenarios or steps gets a board
-  navigation with a stepper.
-- A bundled Org stylesheet styles TODO/DONE, priorities, tags and special
-  blocks (=#+begin_note= etc.) as callouts and follows the OS light/dark
-  setting, code highlighting included. It comes in eight themes (VitePress
-  by default); a picker at the foot of the contents sidebar switches the
-  theme, light/dark and single values like fonts and size, and the browser
-  remembers the choice. On top of it goes an optional list of stylesheet
-  URLs, empty by default.
-- All page scripts, stylesheets and fonts of the plugin are bundled; the
-  preview works offline except for the configured stylesheet URLs.
-- Markdown is read as GitHub markdown. Scroll sync is coarser there: it
-  goes by headings, in Org files also by the words of the line.
-- Converters are pluggable: a backend is a command reading Org on stdin.
-  Markdown needs the built-in pandoc backend.
+* Features
+
+- Themes :: Eight of them, light and dark. Pick one below the table of
+  contents, where you can also change fonts and text size. Your browser
+  remembers the choice.
+- Org :: TODO keywords, priorities, tags and =#+begin_note= style blocks
+  have their own look. Citations work through =#+bibliography:=.
+- Links :: Click a link to a file or a heading and Neovim opens it. The
+  browser's Back button takes you back in Neovim too.
+- Diagrams :: Click one to open it fullscreen, zoom around and save it as
+  SVG. D2 diagrams with layers, scenarios or steps get buttons to move
+  between them.
+- Src blocks :: Markdown, Org, AsciiDoc and reStructuredText blocks show up
+  rendered. The code is on a second tab.
+- Offline :: The plugin brings its own scripts, styles and fonts.
+
+You don't need Node or Python. pandoc converts the files, and a small web
+server written in Lua sends the result to your browser. You can replace
+pandoc with another converter, but only for Org files.
+
+Markdown is read the way GitHub reads it. Scroll sync is less exact there,
+because it only goes by headings.
 
 * Requirements
 
-- Neovim ≥ 0.10 (=vim.system=, =vim.uv=, =vim.ui.open=); developed and
-  tested on 0.12
-- =pandoc= in =$PATH=
-- optional: =d2= ≥ 0.9.0 in =$PATH= for =d2= blocks
-- optional: [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]] to follow =id:= links
+- Neovim 0.10 or newer. I develop and test on 0.12.
+- =pandoc=
+- =d2= 0.9.0 or newer, if you want D2 diagrams
+- [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]], if you want to follow =id:= links
 
 * Install
 
@@ -64,8 +61,6 @@ Companion plugin to [[https://github.com/nvim-orgmode/orgmode][nvim-orgmode]] (n
 }
 #+end_src
 
-=opts= lets lazy.nvim call =require("org-preview").setup()= for you.
-
 ** Neovim 0.12+ (built-in vim.pack)
 
 #+begin_src lua
@@ -75,37 +70,33 @@ require("org-preview").setup({})
 
 * Use
 
-- =:OrgPreview= — start the server for the current buffer and open the
-  browser
-- =:OrgPreviewToggle= — stop if running, else start
-- =:OrgPreviewStop= — stop the server (also runs on =BufUnload= and
-  =VimLeavePre=); the next =:OrgPreview= reuses the same port, so open
-  tabs reconnect
-- =:OrgPreviewMermaidToggle= — switch diagrams between the modern (ELK,
-  neo) and the classic (dagre) Mermaid style; the open page redraws them
-- =:OrgPreviewFollowToggle= — stop (or resume) the preview following the
-  active Org or markdown buffer
-- =:OrgPreviewSyncToggle= — stop (or resume) sharing the cursor and scroll
-  position between Neovim and the page
-- =:checkhealth org-preview= — verify pandoc and the Neovim version
+Open an Org or Markdown file and run =:OrgPreview=.
 
-A click on an Org link in the page (=file:=, =::*Heading=, =[[*Heading]]=,
-=id:= with nvim-orgmode, =.md=) opens the target in Neovim, and the preview
-follows. The browser's Back is =C-o= in Neovim. Other link types such as
-=shell:= are refused.
+- =:OrgPreview= :: start the preview and open the browser
+- =:OrgPreviewToggle= :: start or stop the preview
+- =:OrgPreviewStop= :: stop the preview. Leave the tab open if you like, it
+  reconnects the next time you start.
+- =:OrgPreviewFollowToggle= :: keep showing this file when you switch
+  buffers, or follow you again
+- =:OrgPreviewSyncToggle= :: turn scroll sync off or on
+- =:OrgPreviewMermaidToggle= :: switch between the classic and the modern
+  Mermaid look
+
+If something does not work, try =:checkhealth org-preview= first.
 
 * Configuration
 
-Defaults shown; pass any subset to =setup()=. See =:help org-preview= for
-details and how to add a backend.
+These are the defaults. =:help org-preview= explains each option and how to
+use another converter.
 
 #+begin_src lua
 require("org-preview").setup({
   host = "127.0.0.1",
   port = 0,             -- 0 = free port per Neovim instance, kept across restarts
   backend = "pandoc",   -- name of a built-in backend, or a backend table
-  css = {},
-  theme = "VitePress",  -- the page's theme until the reader picks another one
+  css = {},             -- URLs of your own stylesheets, loaded after the theme
+  theme = "VitePress",  -- used until you pick another one in the browser
+  mermaid_style = "classic", -- or "modern"
   debounce_ms = 300,
   open = true,          -- open the browser when :OrgPreview starts the server
   csl = nil,            -- citation style (.csl) for pandoc; nil = Chicago author-date
@@ -117,15 +108,14 @@ require("org-preview").setup({
 
 * Development
 
-Run =just= for the menu: =just test= (mini.test, clones mini.nvim into
-=deps/= on first run), =just lint=, =just docs=. =mise.toml= pins the
-pandoc and d2 versions the tests and CI run against; =mise install= fetches
-them.
+=just= lists all tasks. =just test= runs the tests, =just lint= checks the
+formatting and =just docs= builds the help file. The tests expect certain
+pandoc and d2 versions, =mise install= gets them for you.
 
-Third-party browser files live in =assets/vendor/= and are pinned in
-=assets/vendor/VERSIONS=; =just vendor= fetches them again after a version
-bump. =just highlight-css= regenerates the light/dark code colours in
-=assets/style/highlight.css= with pandoc.
+The third-party browser files are in =assets/vendor/=. To update one, change
+its version in =assets/vendor/VERSIONS= and run =just vendor=. The code
+colours in =assets/style/highlight.css= come from pandoc. Run
+=just highlight-css= to generate them again.
 
 * License
 
