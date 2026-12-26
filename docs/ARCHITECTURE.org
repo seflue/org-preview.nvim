@@ -98,21 +98,15 @@ the diagram covers stale and failed runs.
 
 #+begin_src mermaid
 sequenceDiagram
-  participant B as Buffer
-  participant I as init.lua
   participant P as pandoc
-  participant S as server
+  participant N as Neovim
   participant C as Browser client
-  B->>I: TextChanged
-  I->>I: restart timer, wait debounce_ms
-  I->>I: generation + 1
-  I->>P: buffer lines on stdin
-  P-->>I: HTML fragment
-  I->>I: page.fragment, then asset.rewrite
-  I->>S: push fragment
-  S->>C: SSE data line, JSON string
-  C->>C: morphdom patches main
-  C->>C: re-render changed math and diagrams
+  Note over N: TextChanged<br/>restart timer, wait debounce_ms<br/>generation + 1
+  N->>P: buffer lines on stdin
+  P-->>N: HTML fragment
+  Note over N: page.fragment<br/>asset.rewrite
+  N->>C: SSE data line, JSON string
+  Note over C: morphdom patches main<br/>re-render changed<br/>math and diagrams
 #+end_src
 
 pandoc runs with =-f org+smart -t html5 --standalone --toc --katex
@@ -452,17 +446,14 @@ sequenceDiagram
   participant P as Page
   participant S as server.lua
   participant I as init.lua
-  participant L as links.lua
   P->>S: POST /open, target
   S->>I: open_link, after the checks
-  I->>L: parse, resolve_path, find
-  L-->>I: file and line
-  I->>I: jump in the previewed window
+  Note over I: links.lua finds file and line<br/>jump in the previewed window
   S-->>P: 204
-  P->>P: history entry
+  Note over P: history entry
   I->>S: fragment, then reveal
   S->>P: SSE fragment, then reveal
-  P->>P: scroll to the heading
+  Note over P: scroll to the heading
 #+end_src
 
 =links.parse()= is the allowlist. It accepts =id:<id>=, =*heading= and
