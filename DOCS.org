@@ -1,7 +1,7 @@
 * Introduction
 
-  =org-preview.nvim= renders the current Org buffer to HTML and serves it
-  to a browser tab that updates live. Nothing needs to be saved: the
+  =org-preview.nvim= renders the current Org or Markdown buffer to HTML and
+  serves it to a browser tab that updates live. Nothing needs to be saved: the
   buffer text is piped to the converter on every change (debounced), and
   the result is pushed to the page over Server-Sent Events. The page
   patches only the changed nodes (morphdom, bundled), so the scroll
@@ -25,7 +25,7 @@
    #+begin_src lua
    {
      "seflue/org-preview.nvim",
-     ft = "org",
+     ft = { "org", "markdown" },
      cmd = {
        "OrgPreview",
        "OrgPreviewToggle",
@@ -92,7 +92,13 @@
     -- Stylesheet URLs linked from <head>, in order, after the bundled
     -- ones (see Page below), so they can override them. Local files are
     -- not served; use a URL the browser can fetch.
-    css = { "https://cdn.jsdelivr.net/npm/water.css@2/out/water.css" },
+    css = {},
+
+    -- The page's theme until the reader picks another one in the picker
+    -- at the foot of the contents sidebar: "VitePress", "Zensical",
+    -- "Starlight", "mdBook", "Flexoki serif", "Flexoki sans",
+    -- "Modus serif" or "Modus sans".
+    theme = "VitePress",
 
     -- Milliseconds of silence after the last change before rendering.
     debounce_ms = 300,

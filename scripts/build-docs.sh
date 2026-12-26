@@ -41,7 +41,7 @@ pandoc \
   --metadata=project:org-preview \
   --metadata=vimversion:"NVIM v0.10.0" \
   --metadata=toc:true \
-  --metadata=description:"Live browser preview for org buffers" \
+  --metadata=description:"Live browser preview for Org and Markdown" \
   --metadata=titledatepattern:"%Y %B %d" \
   --metadata=dedupsubheadings:true \
   --metadata=ignorerawblocks:true \

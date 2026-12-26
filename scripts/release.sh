@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Bump the version from the last v* tag, rewrite CHANGELOG.md, commit, tag,
-# push, and create the GitHub release. Versioning is tag-only: nothing in
+# Bump the version from the last v* tag, rewrite CHANGELOG.md, rebuild the
+# help file, commit, tag, push, and create the GitHub release. Versioning is tag-only: nothing in
 # the repository is stamped with a version string.
 #
 # Every function takes its inputs as arguments and keeps everything else
@@ -8,13 +8,14 @@
 # stdout and nothing else; a function that only guards prints nothing on
 # success. Failure is always die() + exit, never a return code to check.
 #
-# Configurable via environment: RELEASE_TEST_CMD, RELEASE_LINT_CMD and
-# RELEASE_BRANCH override the pre-release gate for repos that don't use
-# `just` or don't default to `main`.
+# Configurable via environment: RELEASE_TEST_CMD, RELEASE_LINT_CMD,
+# RELEASE_DOCS_CMD and RELEASE_BRANCH override the defaults for repos that
+# don't use `just` or don't default to `main`.
 set -euo pipefail
 
 : "${RELEASE_TEST_CMD:=just test}"
 : "${RELEASE_LINT_CMD:=just lint}"
+: "${RELEASE_DOCS_CMD:=just docs}"
 : "${RELEASE_BRANCH:=main}"
 
 die() {
@@ -97,9 +98,18 @@ update_changelog() {
   replace_exactly_one "<!-- next-url -->" "<!-- next-url -->\n[Unreleased]: ${repository}/compare/${tag}...HEAD"
 }
 
+# The tag must carry a current help file: plugin managers install from the
+# tag, and the CI rebuild only lands on main after it.
+build_docs() {
+  if ! $RELEASE_DOCS_CMD; then
+    git checkout -- CHANGELOG.md doc/org-preview.txt
+    die "Docs build failed ($RELEASE_DOCS_CMD). Nothing was committed."
+  fi
+}
+
 commit_and_tag() {
   local version="$1" tag="$2"
-  git add CHANGELOG.md
+  git add CHANGELOG.md doc/org-preview.txt
   git commit -m "Release ${version}"
   # Annotated: `git push --follow-tags` only pushes annotated tags.
   git tag -a "${tag}" -m "Release ${version}"
@@ -112,6 +122,8 @@ confirm_and_push() {
   echo
   echo "--- CHANGELOG.md changes for ${tag} ---"
   git --no-pager diff HEAD~1 -- CHANGELOG.md
+  echo
+  git --no-pager diff --stat HEAD~1
   echo
   local reply
   read -rp "Push ${tag} to origin and publish the GitHub release? [y/N] " reply
@@ -150,6 +162,7 @@ main() {
   repository="$(gh repo view --json url -q .url)"
 
   update_changelog "$version" "$tag" "$date" "$repository"
+  build_docs
   commit_and_tag "$version" "$tag"
   confirm_and_push "$tag"
   publish_release "$tag" "$version"

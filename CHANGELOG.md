@@ -10,94 +10,43 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Local images (`[[file:img.png]]`, `[[../img.png]]`) are shown, also from
-  outside the note's repository. Only the images the note links are
-  served, and only image types. Scripts in an SVG do not run, even when
-  the image is opened on its own.
-- Org look: a bundled stylesheet for TODO/DONE, priorities, tags and
-  special blocks as callouts; code highlighting follows the light/dark
-  setting.
-- Eight themes: VitePress, Zensical, Starlight, mdBook, and Flexoki and
-  Modus each with serif or sans text. A picker at the foot of the contents
-  sidebar switches the theme and light/dark, and under "Advanced" single
-  values such as fonts, size and line height; the browser remembers the
-  choice. The `theme` option sets the theme a page starts with
-  (`"VitePress"` by default). The fonts are bundled with their licences
-  (SIL OFL 1.1).
-- Wide tables and code blocks scroll sideways within the page; code in a
-  table cell stays on one line.
-- Math renders with KaTeX 0.18.9 (bundled). Rendered math survives live
-  updates and re-renders only when its source changes.
-- `#+begin_src mermaid` blocks render as diagrams with Mermaid 12.0.0
-  (bundled). A diagram with an error keeps its last good version and shows
-  the message above it.
-- A line pandoc cannot read no longer leaves the page empty: it shows as
-  marked plain text and the rest of the document renders. A banner above
-  the content names the line and links to it. When no line explains the
-  failure, the page keeps its last good content under the error.
-- Src blocks in Markdown, Org, AsciiDoc or reStructuredText, and Mermaid
-  blocks, show on two tabs: rendered first, the code second, with a
-  switch for line wrapping. Headings in such a snippet stay out of the
-  table of contents; raw HTML in it shows as code.
-- `#+begin_src d2` blocks (and `d2` fences in markdown) render with the
-  `d2` CLI, if installed (0.9.0 or newer). A diagram with layers,
-  scenarios or steps gets a board navigation with a breadcrumb and a
-  stepper, also in the fullscreen view. `hjkl` or the arrow keys move
-  between boards, `n`/`p` or PageDown/PageUp between steps; links between
-  boards work. The diagram's own `d2-config` wins;
-  otherwise TALA and a theme that follows the page's light/dark scheme.
-  Icon URLs that do not load show as a dashed frame.
-- Clicking a diagram opens it fullscreen: the wheel zooms, dragging pans,
-  and it downloads as `.svg`. Live updates leave the open view alone.
-- `mermaid_style` option: `"classic"` (dagre layout, classic look, the
-  default) or `"modern"` (Mermaid 12's ELK layout and neo look).
-  `:OrgPreviewMermaidToggle` switches between them; an open page re-renders
-  its diagrams without a reload.
-- Citations via `--citeproc` and `#+bibliography:`; `csl` option for the
-  citation style. pandoc reads `org+smart`.
-- Checkboxes in the preview are read-only.
-- Org links in the page open their target in Neovim: `file:` links (also
-  to `.md`), `::*Heading`, `::#custom-id`, `::42` and `::text` searches,
-  `[[*Heading]]`, and `id:` links through nvim-orgmode. The page scrolls
-  to a heading the link led to. Browser Back and Forward are `C-o` and
-  `C-i` in Neovim. Other link types such as `shell:` are refused, and so
-  are links to binary files such as PDFs; a refusal shows as one line in
-  Neovim.
-- The preview follows the active Org or markdown buffer; markdown is read
-  as GitHub markdown. `follow` option and `:OrgPreviewFollowToggle` turn
-  it off; an `on_navigate(bufnr, filetype)` hook can take a buffer over.
-
-- Scroll sync between Neovim and the page. Moving the cursor or scrolling
-  the window (also from a picker) scrolls the page to the same text at the same relative height and shows a marker in
-  the left margin; scrolling the page scrolls the Neovim window; selecting
-  text in the page jumps to it in Neovim. Positions are matched by exported
-  heading and, in Org files, by the words of the line within its section,
-  so the marker sits on the cursor's line under large headings, after
-  drawers and images, and inside wrapped paragraphs; `COMMENT` and
-  `noexport` headings are skipped as pandoc skips them. A scroll that
-  Neovim animates does not pull the page back. `sync` option and
-  `:OrgPreviewSyncToggle` turn it off.
+- Preview Markdown files.
+- Render Mermaid and D2 diagrams. Click one to open it fullscreen, zoom,
+  pan and download it as SVG. D2 needs the `d2` CLI.
+- Render LaTeX math.
+- Render citations from `#+bibliography:`.
+- Show local images.
+- Show src blocks in Markdown, Org, AsciiDoc and reStructuredText rendered,
+  with the code on a second tab.
+- Scroll the preview and Neovim in sync, in both directions.
+- Move the cursor in Neovim by selecting text in the preview.
+- Switch the preview to the Org or Markdown buffer you enter.
+- Open links to files and headings in Neovim. `id:` links need
+  nvim-orgmode.
+- Pick one of eight themes, light or dark, and change fonts and text size
+  in the preview.
+- Show the table of contents in a sidebar or above the text.
+- Set the new options `theme`, `mermaid_style`, `csl`, `follow`, `sync` and
+  `on_navigate`. See `:help org-preview`.
 
 ### Changed
 
-- The `css` option is empty by default: the bundled themes replace
-  water.css. Set `css` to keep a stylesheet on top of them.
-- Live updates patch the changed nodes with morphdom instead of replacing
-  `<body>`; morphdom 2.7.8 is bundled and served from `/vendor/`.
-- The pandoc backend reads Org with `#+OPTIONS: ^:{}`: `file_name` stays as
-  written, only `a_{b}` is a subscript. A `^:` option in the file applies
-  from its line on.
+- The preview uses the bundled VitePress theme instead of water.css.
+  Stylesheets set in `css` are loaded on top of it.
+- The preview works offline, except for stylesheets set in `css`.
+
+### Fixed
+
+- The preview keeps updating when pandoc cannot read a line. The line is
+  shown as plain text, and a banner links to it.
+- `file_name` keeps its underscore in Org files, and only `a_{b}` is a
+  subscript. Put `#+OPTIONS: ^:t` at the top of a file to make `a_b` a
+  subscript again.
 
 ### Security
 
-- Requests whose `Host` header is not `127.0.0.1:<port>`, `localhost:<port>`
-  or the configured host are refused, which blocks DNS rebinding.
-- The page's requests to Neovim (`POST /open`, `/jump`) need the page's
-  own `Origin` and a JSON body of at most 4 KiB, so other sites cannot
-  send them. Followed files stay below the note's git root.
-- The page runs only the plugin's scripts (`Content-Security-Policy`).
-  Raw HTML from an Org file is shown, but its scripts, event handlers and
-  `javascript:` links do not run.
+- Scripts in the previewed file no longer run in the browser.
+- Other websites can no longer read the preview through DNS rebinding.
 
 ## [0.1.0] - 2026-09-20
 
