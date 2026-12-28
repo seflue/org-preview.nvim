@@ -1,6 +1,6 @@
 // Scroll sync: Neovim's cursor on the page, and the reader's scrolling and
 // selections back to Neovim.
-import { anchorAt, cursorY, readingAt } from './places.js';
+import { anchorAt, cursorY, readingAt, viewY } from './places.js';
 import { es, post } from './server.js';
 
 const main = document.getElementById('org-preview-root');
@@ -16,6 +16,10 @@ let markedY = null;
 // still reports it is that scroll's echo, not the reader's.
 let syncScrollY = null;
 const scrollCausedBySync = () => scrollY === syncScrollY;
+const scrollPage = y => {
+  scrollTo({ top: y, behavior: 'instant' });
+  syncScrollY = scrollY;
+};
 const placeMarker = y => {
   cursorMarker.style.top = y + 'px';
   cursorMarker.style.left = main.getBoundingClientRect().left + scrollX - 12 + 'px';
@@ -43,12 +47,15 @@ es.addEventListener('sync', e => {
   if (!s.on) return;
   markedY = () => cursorY(s);
   const y = markedY();
-  // scroll: false moves the marker only, after Neovim moved its view.
-  if (s.scroll !== false) {
-    scrollTo({ top: y - s.ratio * innerHeight, behavior: 'instant' });
-    syncScrollY = scrollY;
-  }
+  // scroll: false while the page leads (see init.lua): only the marker moves.
+  if (s.scroll !== false) scrollPage(y - s.ratio * innerHeight);
   placeMarker(y);
+});
+// A click on the page led somewhere, also with sync off: to a view the page
+// had before (Back, Forward), or to a place, shown in the upper quarter.
+es.addEventListener('reveal', e => {
+  const { view, place } = JSON.parse(e.data);
+  scrollPage(view ? viewY(view) : cursorY(place) - innerHeight / 4);
 });
 // The reader's scrolling goes to Neovim as the anchor at the height of the
 // viewport that matches how far the page is scrolled: its top at the start,

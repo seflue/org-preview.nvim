@@ -5,24 +5,13 @@
 // A place is an anchor (see sync.lua): the index of the heading it lies
 // under (0 = before the first) and the fraction of that section above it.
 // Words make it exact. Heights are document y.
-import { headingText, longestRun, wordsIn } from './words.js';
+import { longestRun, wordsIn } from './words.js';
 
 const main = document.getElementById('org-preview-root');
 // The document's headings, as outline.lua counts them. Every heading pandoc
 // writes has an id; one of a previewed snippet and a raw <h2> in an export
 // block have none.
 const headings = () => [...main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6)[id]')];
-// The nth heading with this text (from 1), priority cookies, tags and
-// emphasis markers left out on both sides; the first when there are fewer.
-export const headingNamed = (text, nth) => {
-  const want = headingText(text);
-  const named = headings().filter(h => {
-    const copy = h.cloneNode(true);
-    for (const n of copy.querySelectorAll('.priority, .tag')) n.remove();
-    return headingText(copy.textContent) === want;
-  });
-  return named[nth - 1] ?? named[0];
-};
 // Document y of the top of each section (0 = before the first heading) and
 // of the end of the last one.
 const sectionTops = () => {
@@ -41,6 +30,18 @@ export const anchorAt = y => {
   while (index < tops.length - 2 && tops[index + 1] <= y) index++;
   const height = tops[index + 1] - tops[index];
   return { index, fraction: height > 0 ? Math.min(Math.max((y - tops[index]) / height, 0), 1) : 0 };
+};
+// What the viewport shows: the section at its top, and how far below the top
+// of that section it starts, in pixels. That survives a change of height in
+// the sections above, such as a diagram that is drawn late.
+export const viewNow = () => {
+  const { index } = anchorAt(scrollY);
+  return { index, offset: scrollY - sectionTops()[index] };
+};
+// The scroll position that shows such a view again.
+export const viewY = ({ index, offset }) => {
+  const tops = sectionTops();
+  return tops[Math.min(index, tops.length - 2)] + offset;
 };
 // Every word the page shows in section `index` (see sectionTops), in order,
 // with its text node: the heading, the TOC, hidden tabs and the MathML copy

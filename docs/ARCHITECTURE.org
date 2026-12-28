@@ -334,7 +334,7 @@ sequenceDiagram
   Note over P: history entry
   I->>S: fragment, then reveal
   S->>P: SSE fragment, then reveal
-  Note over P: scroll to the heading
+  Note over P: scroll to the place
 #+end_src
 
 The filter marks every link the browser cannot open itself with its Org target.
@@ -343,6 +343,13 @@ Neovim decides what happens with it, see [[#links-go-through-an-allowlist][Links
 A followed link is a normal jump in Neovim and also an entry in the browser's
 history. Back and Forward in the browser run =C-o= and =C-i= in Neovim. Jumps
 made in Neovim do not appear in the browser's history.
+
+After a followed link, =reveal= names the place it led to. For Back and Forward
+the page remembers what it showed at each entry and sends that along with
+=/jump=. Neovim returns it as =reveal= after the document, so the page scrolls
+once the right document is there. The browser would restore its scroll
+position at once, in the old document, so =links.js= turns that off for these
+entries.
 
 * Scroll sync
 :PROPERTIES:
@@ -356,6 +363,24 @@ Neovim and the page show the same place, whichever side you move:
 | Move the cursor or scroll in Neovim | SSE =sync=     | The page scrolls to the same place and moves its marker                |
 | Scroll the page                     | =POST /scroll= | The window scrolls, the cursor moves only if it would leave the window |
 | Select text on the page             | =POST /select= | The cursor jumps to the text                                           |
+
+** Who leads
+:PROPERTIES:
+:CUSTOM_ID: who-leads
+:END:
+
+*The side the reader acted on last leads. It decides what both show, and the
+other one follows.*
+
+The page leads after a scroll, a selection, a followed link and Back or Forward,
+even though a link moves Neovim's cursor. While it leads, Neovim only moves the
+page's marker. Neovim leads again as soon as its cursor line, its view or the
+text changes. =state.page_leads= holds this, and =push_sync()= is the only place
+that reads it. A new action in the page calls =lead_page()= and needs no rule of
+its own.
+
+A place belongs to one document. After a switch the page shows the old document
+until the new one is rendered, and gets no place before that.
 
 ** Finding the place
 
@@ -384,10 +409,10 @@ rules prevent that:
 
 - The page reports a scroll only shortly after input from the reader. Scrolls
   it made itself, or that a late diagram caused, stay unreported.
-- Neovim remembers the view that a message from the page produced, and sends
-  nothing while that view is still showing.
-- After a scroll or selection in the page, the page leads for 500 ms. Neovim
-  does not report its own movements during that time.
+- While the page leads, Neovim sends nothing as long as it still shows the view
+  that the page's message produced.
+- After an action in the page, Neovim's window gets 500 ms to settle. Its
+  movements during that time do not take the lead back.
 
 The third rule matters when a plugin scrolls the window smoothly, in many small
 steps:
@@ -638,7 +663,7 @@ Messages on the SSE stream:
 | (no name) | The document as an HTML fragment          | yes                     |
 | =sync=    | Neovim's position, or that sync is off    | yes                     |
 | =mermaid= | The pair of Mermaid themes                | yes                     |
-| =reveal=  | Scroll to a heading after a followed link | no                      |
+| =reveal=  | Where a link, Back or Forward led         | no                      |
 | =tab=     | Title and icon of the browser tab         | yes                     |
 | =d2=      | A run has ended, ask again                | no                      |
 

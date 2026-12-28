@@ -161,7 +161,8 @@ T["the preview is asked to show the heading a link led to"] = function()
   proc:wait()
   local stream = out.stdout or ""
   local reveal, _, data = stream:find("event: reveal\ndata: ([^\n]*)")
-  eq(vim.json.decode(data), { heading = "Second", nth = 1 })
+  local place = vim.json.decode(data).place
+  eq({ place.index, place.heading }, { 2, true })
   -- After the new content, or the page would look for it in the old one.
   local content = select(2, stream:find('data: "[^\n]*First', 1))
   eq(content ~= nil and content < reveal, true)
@@ -216,6 +217,118 @@ T["jump messages walk the jumplist like C-o and C-i"] = function()
   for _, bad in ipairs({ '{"delta":0}', '{"delta":"-1"}', '{"delta":1.5}', '{"delta":-1000}', "{}" }) do
     eq({ bad, select(2, H.post(URL .. "/jump", bad)) }, { bad, 400 })
   end
+end
+
+-- The names and data of the messages the page gets while fn runs.
+local function messages(fn)
+  local out
+  local proc = vim.system({ "curl", "-s", "-N", "-m", "3", URL .. "/events" }, { text = true }, function(r)
+    out = r.stdout
+  end)
+  vim.wait(300)
+  fn()
+  proc:wait()
+  vim.wait(1000, function()
+    return out ~= nil
+  end)
+  local list = {}
+  for block in vim.gsplit(out, "\n\n", { plain = true, trimempty = true }) do
+    local data = block:match("data: ([^\n]*)")
+    if data then
+      list[#list + 1] = { name = block:match("event: (%w+)") or "content", data = vim.json.decode(data) }
+    end
+  end
+  return list
+end
+
+T["Back shows the view the page had, once its document is there"] = function()
+  open("file:sub/b.org::*Second")
+  page_shows("First")
+  local got = messages(function()
+    H.post(URL .. "/jump", '{"delta":-1,"view":{"index":1,"offset":-20}}')
+  end)
+  local content, reveal
+  for i, m in ipairs(got) do
+    if m.name == "content" and m.data:find("Intro", 1, true) then
+      content = content or i
+    elseif m.name == "reveal" then
+      reveal = i
+      eq(m.data, { view = { index = 1, offset = -20 } })
+    elseif m.name == "sync" and content then
+      -- The marker follows, the page stays where the reader left it.
+      eq(m.data.scroll, false)
+    end
+  end
+  eq(content ~= nil and reveal ~= nil and content < reveal, true)
+end
+
+T["Back within a file shows the view the page had"] = function()
+  open("*Target")
+  vim.wait(500)
+  local got = messages(function()
+    H.post(URL .. "/jump", '{"delta":-1,"view":{"index":0,"offset":0}}')
+  end)
+  eq(where(), { "a.org", 1 })
+  local reveals = vim.tbl_filter(function(m)
+    return m.name == "reveal"
+  end, got)
+  eq(#reveals, 1)
+  eq(got[#got].name, "sync")
+  eq(got[#got].data.scroll, false)
+end
+
+T["the page leads after a followed link, until Neovim moves"] = function()
+  local lines = { "* Top" }
+  for i = 1, 80 do
+    lines[#lines + 1] = "text " .. i
+  end
+  vim.list_extend(lines, { "* End", "last words" })
+  vim.fn.writefile(lines, dir .. "/long.org")
+  -- The scroll positions the page gets from Neovim for the last heading.
+  local function scrolls(got)
+    return vim.tbl_filter(function(m)
+      return m.name == "sync" and m.data.index == 2 and m.data.scroll ~= false
+    end, got)
+  end
+  -- From another file, then within the file.
+  for _, target in ipairs({ "file:long.org::*End", "*End" }) do
+    local got = messages(function()
+      open(target)
+      vim.wait(1500)
+      -- A new render alone does not take the lead back.
+      child.cmd("doautocmd TextChanged")
+    end)
+    eq(where(), { "long.org", 82 })
+    eq(scrolls(got), {})
+    got = messages(function()
+      child.cmd("normal! j")
+      child.cmd("doautocmd CursorMoved")
+    end)
+    eq(#scrolls(got) > 0, true)
+    child.cmd("normal! gg")
+    child.cmd("doautocmd CursorMoved")
+    vim.wait(300)
+  end
+end
+
+T["the page gets no position before the document it belongs to"] = function()
+  local got = messages(function()
+    child.cmd("edit " .. dir .. "/sub/b.org")
+    child.cmd("normal! G")
+    child.cmd("doautocmd CursorMoved")
+  end)
+  local content
+  local early = 0
+  for i, m in ipairs(got) do
+    if m.name == "content" and m.data:find("First", 1, true) then
+      content = content or i
+    elseif m.name == "sync" and not content then
+      early = early + 1
+    end
+  end
+  eq(content ~= nil, true)
+  -- One is the replay a page gets when it connects.
+  eq(early, 1)
 end
 
 T["the preview follows the active org or markdown buffer"] = function()

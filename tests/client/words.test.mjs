@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { headingText, longestRun, wordsIn } from '../../assets/client/words.js';
+import { longestRun, wordsIn } from '../../assets/client/words.js';
 
 const runs = (text, want) => longestRun(wordsIn(text), want);
 
@@ -29,8 +29,4 @@ test('every place of the longest leading run counts', () => {
   assert.deepEqual(runs('a b x a b y', ['a', 'b', 'c']), [0, 3]);
   assert.deepEqual(runs('a b x a b c', ['a', 'b', 'c']), [3]);
   assert.deepEqual(runs('x y', ['a', 'y']), []);
-});
-
-test('heading text leaves out emphasis markers and folds white space', () => {
-  assert.equal(headingText('  A *bold*  =code= \n heading '), 'A bold code heading');
 });

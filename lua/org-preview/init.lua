@@ -35,8 +35,8 @@ local state = {
   backend = nil,
   fragment = "", -- what the page shows: the published content, under a banner if any
   -- The last document that rendered, only ever replaced as a whole:
-  -- { file, tab, content, images }. The routes answer from it, since buf
-  -- may already be a file that is not rendered yet or cannot be.
+  -- { buf, file, tab, content, images }. The routes answer from it, since
+  -- buf may already be a file that is not rendered yet or cannot be.
   published = nil,
   generation = 0,
   cancel_render = nil, -- ends the newest render, which may still run
@@ -51,12 +51,12 @@ local state = {
   sync_timer = nil, -- throttles cursor pushes
   sync_win = nil, -- window the next throttled push reads the cursor from
   sync_sent = nil, -- last sync payload pushed, as JSON
-  sync_quiet = nil, -- { win, line, top }: view the page already shows; no push while it stays
-  page_lead = 0, -- vim.uv.now() until which the page leads: only forced pushes go out
-  lead_timer = nil, -- fires once the view rests after the page led
+  page_leads = nil, -- see view(): set while the page decides what it shows
+  settling = 0, -- vim.uv.now() until which the window may still move for the page
+  settle_timer = nil, -- fires once the window rests
   recent_win = nil, -- window that last showed the previewed buffer in use
   headings = nil, -- { buf, tick, list }: heading_lines of the previewed buffer
-  reveal = nil, -- { buf, heading?, nth }: scrolled to once that buffer is rendered next
+  reveal = nil, -- { buf, view? }: what reveal() shows once the page has that buffer
 }
 
 local function mermaid_style()
@@ -117,14 +117,60 @@ local function heading_lines(buf)
   return cached.list
 end
 
--- Tells the page where the cursor is: the anchor of its line and its height
--- in the window, as a fraction (0 top, 1 bottom). With sync off the page is
--- told so instead. Unless forced, an unchanged message is not sent again.
--- With `marker_only` the page moves its marker and keeps its scroll position.
-local page_lead_ms = 500
+-- The side the reader acted on last leads: it decides what both show, and the
+-- other one follows. The page leads after a scroll, a selection, a followed
+-- link and Back or Forward. Neovim leads again as soon as its cursor line,
+-- its view or the text changes. What Neovim shows then:
+local function view(win)
+  return {
+    buf = state.buf,
+    tick = vim.api.nvim_buf_get_changedtick(state.buf),
+    win = win,
+    line = vim.api.nvim_win_get_cursor(win)[1],
+    top = view_top(win),
+  }
+end
 
-local function push_sync(force, win, marker_only)
+-- A smooth-scroll plugin moves the window to where the page put it in steps.
+-- Those are not the reader's, so the lead stays until the window rests.
+local settle_ms = 500
+
+local function lead_page(win)
+  state.settling = vim.uv.now() + settle_ms
+  state.page_leads = view(win)
+end
+
+-- Where the cursor is on the page: the anchor of its line, and the words
+-- there, by which the page finds the line. The anchor is their fallback.
+local function cursor_place(win)
+  local cursor = vim.api.nvim_win_get_cursor(win)
+  local headings = heading_lines(state.buf)
+  local place = sync.line_to_anchor(headings, cursor[1], vim.api.nvim_buf_line_count(state.buf))
+  if vim.bo[state.buf].filetype ~= "markdown" then
+    local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
+    local found = sync.cursor_words(lines, headings, cursor[1], cursor[2])
+    if found then
+      place.heading, place.words, place.near = found.heading, found.words, found.near
+    end
+  end
+  return place
+end
+
+-- A place only means something in its own document. After a switch the page
+-- shows the old one until the new one is rendered.
+local function page_is_current()
+  return state.published ~= nil and state.published.buf == state.buf
+end
+
+-- Tells the page where the cursor is and at which height of the window, as a
+-- fraction (0 top, 1 bottom). While the page leads it only moves its marker.
+-- With sync off the page is told so instead. Unless forced, a message that
+-- says nothing new is not sent.
+local function push_sync(force, win)
   if not (state.buf and vim.api.nvim_buf_is_valid(state.buf) and server.running()) then
+    return
+  end
+  if not force and not page_is_current() then
     return
   end
   local payload = { on = false }
@@ -133,53 +179,33 @@ local function push_sync(force, win, marker_only)
     if not (win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == state.buf) then
       return
     end
-    local line = vim.api.nvim_win_get_cursor(win)[1]
-    -- While the reader scrolls or selects in the page, the page leads. The
-    -- window's view trails it, and a smooth-scroll plugin walks view and
-    -- cursor there in steps; sending those would pull the page and its
-    -- marker away from where the reader put them.
-    if not force and vim.uv.now() < state.page_lead then
-      -- A view that keeps moving, as an animation longer than the lead does,
-      -- keeps the page in the lead. Once it rests, the page gets the marker
-      -- only: a scroll then would pull it back from where the reader left it.
-      state.page_lead = vim.uv.now() + page_lead_ms
-      state.lead_timer = state.lead_timer or vim.uv.new_timer()
-      state.lead_timer:start(
-        page_lead_ms + 10,
+    if not force and vim.uv.now() < state.settling then
+      state.settling = vim.uv.now() + settle_ms
+      state.settle_timer = state.settle_timer or vim.uv.new_timer()
+      state.settle_timer:start(
+        settle_ms + 10,
         0,
         vim.schedule_wrap(function()
-          push_sync(false, win, true)
+          if state.buf and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == state.buf then
+            state.page_leads = view(win)
+            push_sync(true, win)
+          end
         end)
       )
       return
     end
-    -- A view that only changed because the page scrolled or selected is
-    -- already what the page shows; echoing it back would make the page jump.
-    local quiet = state.sync_quiet
-    if quiet and not force then
-      if quiet.win == win and quiet.line == line and quiet.top == view_top(win) then
-        return
-      end
-      state.sync_quiet = nil
+    local page_leads = vim.deep_equal(state.page_leads, view(win))
+    if page_leads and not force then
+      return
     end
-    local headings = heading_lines(state.buf)
-    local anchor = sync.line_to_anchor(headings, line, vim.api.nvim_buf_line_count(state.buf))
+    if not page_leads then
+      state.page_leads = nil
+    end
+    payload = cursor_place(win)
+    payload.on = true
     local winline = vim.api.nvim_win_call(win, vim.fn.winline)
-    payload = {
-      on = true,
-      index = anchor.index,
-      fraction = anchor.fraction,
-      ratio = math.max(0, math.min((winline - 0.5) / vim.api.nvim_win_get_height(win), 1)),
-    }
-    -- The page finds the line by its words; the fraction is its fallback.
-    if vim.bo[state.buf].filetype ~= "markdown" then
-      local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-      local found = sync.cursor_words(lines, headings, line, vim.api.nvim_win_get_cursor(win)[2])
-      if found then
-        payload.heading, payload.words, payload.near = found.heading, found.words, found.near
-      end
-    end
-    if marker_only then
+    payload.ratio = math.max(0, math.min((winline - 0.5) / vim.api.nvim_win_get_height(win), 1))
+    if page_leads then
       payload.scroll = false
     end
   end
@@ -187,6 +213,19 @@ local function push_sync(force, win, marker_only)
   if force or json ~= state.sync_sent then
     state.sync_sent = json
     server.push(payload, "sync")
+  end
+end
+
+-- Neovim jumped on a click in the page, see jump_for_page. The page scrolls to
+-- the view it had there before, or else to where the cursor landed.
+local function reveal()
+  local shown = state.reveal.view
+  state.reveal = nil
+  local win = sync_window()
+  if win then
+    lead_page(win)
+    server.push(shown and { view = shown } or { place = cursor_place(win) }, "reveal", { replay = false })
+    push_sync(true, win)
   end
 end
 
@@ -297,7 +336,7 @@ local function render()
     end
     if html then
       local content, images = asset.rewrite(page.fragment(html), dir)
-      state.published = { file = file, tab = shown_tab, content = content, images = images }
+      state.published = { buf = buf, file = file, tab = shown_tab, content = content, images = images }
     end
     -- A failed render keeps the last good content under the error.
     state.fragment = (report and page.banner(problems, err) or "")
@@ -307,12 +346,10 @@ local function render()
       return
     end
     push_tab(shown_tab)
-    -- After the content, so the page finds the heading in it. Not
-    -- replayed: a page loaded later starts at the top.
+    -- After the content the place is in. Not replayed: a page loaded later
+    -- has not clicked anything.
     if state.reveal and state.reveal.buf == buf then
-      local reveal = { heading = state.reveal.heading or vim.NIL, nth = state.reveal.nth }
-      server.push(reveal, "reveal", { replay = false })
-      state.reveal = nil
+      return reveal()
     end
     -- New content shifts what the cursor's anchor points at.
     push_sync(true)
@@ -555,6 +592,20 @@ local function refuse(status, err)
   return status, err
 end
 
+-- Runs `go`, which jumps in Neovim for a click in the page and tells whether
+-- it could, and has the page show where that led (see reveal) as soon as it
+-- has the document. The page stays as it is when the preview did not follow
+-- (follow off, or on_navigate).
+local function jump_for_page(go, shown)
+  if not go() or vim.api.nvim_get_current_buf() ~= state.buf then
+    return
+  end
+  state.reveal = { buf = state.buf, view = shown }
+  if page_is_current() then
+    reveal()
+  end
+end
+
 -- POST /open {target}: follow an org link clicked in the page. The jump
 -- lands in the jumplist, so C-o (or the browser's Back, see jump) returns.
 local function open_link(msg)
@@ -585,51 +636,42 @@ local function open_link(msg)
     end
   end
   line = math.max(1, math.min(line or 1, #lines))
-  -- The page scrolls to the heading the target lies under, or to the top. A
-  -- target the page leaves out has it show the last heading before.
-  local shown = outline.shown(lines, ft)
-  local index = outline.index_at(shown, line)
-  local heading = shown[index] and shown[index].title
-  -- Its number among those of the same name, which stays right where Neovim
-  -- and the page count the document's headings differently.
-  local nth = 0
-  for i = 1, index do
-    nth = nth + (shown[i].title == heading and 1 or 0)
-  end
-  -- Set before the switch: following the new buffer renders it right away.
-  state.reveal = { buf = buf, heading = heading, nth = nth }
-  local same = buf == state.buf
   local win = preview_window()
-  local ok, set_err = show_buffer(win, buf)
+  local ok, set_err
+  jump_for_page(function()
+    ok, set_err = show_buffer(win, buf)
+    if ok then
+      vim.api.nvim_set_current_win(win)
+      vim.api.nvim_win_set_cursor(win, { line, 0 })
+      vim.cmd("normal! zv")
+    end
+    return ok
+  end)
   if not ok then
-    state.reveal = nil
     return refuse(409, tostring(set_err))
-  end
-  vim.api.nvim_set_current_win(win)
-  vim.api.nvim_win_set_cursor(win, { line, 0 })
-  vim.cmd("normal! zv")
-  if same then
-    -- No new content; render anyway so the page gets the reveal.
-    render()
-  elseif state.buf ~= buf then
-    -- Not followed (follow off, or on_navigate took it).
-    state.reveal = nil
   end
 end
 
--- POST /jump {delta}: the browser's Back (delta < 0) and Forward over the
--- history entries clicked links added, as C-o and C-i in Neovim.
+local function finite(n)
+  return type(n) == "number" and n == n and math.abs(n) ~= math.huge
+end
+
+-- POST /jump {delta, view?}: the browser's Back (delta < 0) and Forward over
+-- the history entries clicked links added, as C-o and C-i in Neovim. `view`
+-- is what the page showed there, { index, offset }. The page gets it back
+-- once it shows that document again.
 local function jump(msg)
   local delta = msg.delta
   if type(delta) ~= "number" or delta ~= math.floor(delta) or delta == 0 or math.abs(delta) > 100 then
     return 400, "delta: nonzero integer up to 100 expected"
   end
-  vim.api.nvim_set_current_win(preview_window())
-  vim.cmd.normal({ args = { math.abs(delta) .. (delta < 0 and "\15" or "\t") }, bang = true })
-end
-
-local function finite(n)
-  return type(n) == "number" and n == n and math.abs(n) ~= math.huge
+  local shown = type(msg.view) == "table" and msg.view or {}
+  shown = finite(shown.index) and finite(shown.offset) and { index = shown.index, offset = shown.offset } or nil
+  jump_for_page(function()
+    vim.api.nvim_set_current_win(preview_window())
+    vim.cmd.normal({ args = { math.abs(delta) .. (delta < 0 and "\15" or "\t") }, bang = true })
+    return true
+  end, shown)
 end
 
 local function parse_anchor(msg)
@@ -680,7 +722,6 @@ local function scroll(msg)
   if not win then
     return
   end
-  state.page_lead = vim.uv.now() + page_lead_ms
   local count = vim.api.nvim_buf_line_count(state.buf)
   local headings = heading_lines(state.buf)
   local target, col
@@ -736,10 +777,9 @@ local function scroll(msg)
     vim.fn.winrestview({ topline = top, lnum = cursor })
     return vim.api.nvim_win_get_cursor(win)[1]
   end)
-  state.sync_quiet = { win = win, line = after, top = view_top(win) }
-  -- The page keeps its scroll position; only its marker has to follow.
+  lead_page(win)
   if after ~= before then
-    push_sync(true, win, true)
+    push_sync(true, win)
   end
 end
 
@@ -770,8 +810,7 @@ local function select_text(msg)
   vim.api.nvim_set_current_win(win)
   vim.api.nvim_win_set_cursor(win, { line, col })
   vim.cmd("normal! zv")
-  state.page_lead = vim.uv.now() + page_lead_ms
-  state.sync_quiet = { win = win, line = vim.api.nvim_win_get_cursor(win)[1], top = view_top(win) }
+  lead_page(win)
 end
 
 local messages = { open = open_link, jump = jump, scroll = scroll, select = select_text }
@@ -879,6 +918,7 @@ end
 --- The choice lasts until setup().
 function M.toggle_sync()
   state.sync = not syncing()
+  state.page_leads = nil
   if server.running() then
     push_sync(true)
   end
@@ -913,10 +953,10 @@ function M.stop()
   state.reveal = nil
   state.sync_sent = nil
   state.sync_win = nil
-  state.sync_quiet = nil
-  state.page_lead = 0
-  if state.lead_timer then
-    state.lead_timer:stop()
+  state.page_leads = nil
+  state.settling = 0
+  if state.settle_timer then
+    state.settle_timer:stop()
   end
   state.recent_win = nil
   state.headings = nil

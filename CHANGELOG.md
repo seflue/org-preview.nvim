@@ -30,6 +30,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - pandoc processes no longer pile up when pandoc hangs on a line, for example
   on a table cell with `\{x\}`.
+- A followed link shows its target in the upper part of the page. Before, a
+  target near the end of a file appeared at the bottom.
+- The browser's Back and Forward buttons return to the place on the page where
+  you left it. They also work after a click in the table of contents.
 - The title of the browser tab changes when the preview switches to another
   file.
 - A D2 diagram stays on the board you selected when you add its first

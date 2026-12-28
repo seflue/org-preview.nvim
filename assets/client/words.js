@@ -1,4 +1,4 @@
-// Text rules shared with Neovim: what a word is and how headings compare. It
+// Text rules shared with Neovim: what a word is and which words match. It
 // touches no page, so node tests it.
 
 // What a word is: a run of ASCII letters and digits and of anything beyond
@@ -24,5 +24,3 @@ export const longestRun = (words, want) => {
   }
   return [];
 };
-// A heading's text without emphasis markers, for comparing.
-export const headingText = s => s.replace(/[*\/_=~+]/g, '').replace(/\s+/g, ' ').trim();
