@@ -64,9 +64,9 @@ local readers = {
 }
 
 -- What the builtin backend's prelude does for the document: only a_{b} is
--- a subscript. A filter cannot require backends.lua, so a change to its
+-- a subscript, and archived subtrees show. A filter cannot require backends.lua, so a change to its
 -- prelude or reader belongs here too.
-local prelude = { ["org+smart"] = "#+OPTIONS: ^:{}\n" }
+local prelude = { ["org+smart"] = "#+OPTIONS: ^:{} arch:t\n" }
 
 -- A snippet is an example inside the document, not part of it: its
 -- headings stay out of the TOC and the anchors scroll sync counts, and raw

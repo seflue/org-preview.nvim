@@ -261,8 +261,9 @@ T["cursor_words"]["text_line_before finds the previous line that shows words"] =
   eq(sync.text_line_before(note, note_headings, 16), 15)
 end
 
-T["cursor_words"]["gives nothing when the section shows no text"] = function()
-  eq(sync.cursor_words(lines("* A\n:PROPERTIES:\n:END:\n* B"), { 1, 4 }, 2, 0), nil)
+T["cursor_words"]["stays at the heading when the section shows no text"] = function()
+  eq(sync.cursor_words(lines("* A\n:PROPERTIES:\n:END:\n* B"), { 1, 4 }, 2, 0), { heading = true })
+  eq(sync.cursor_words(lines("#+TITLE: T\n* B"), { 2 }, 1, 0), nil)
 end
 
 T["find_in_section"]["starts a word after a symbol"] = function()

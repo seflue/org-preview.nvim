@@ -50,8 +50,9 @@ T["shown"]["skips noexport subtrees"] = function()
   eq(org_headings("* A :noexport:  \n* B\t:noexport:\n* C"), { 3 })
 end
 
-T["shown"]["keeps an archived heading, not what is below it"] = function()
-  eq(org_headings("* A :ARCHIVE:\n** B\n* C :work:"), { 1, 3 })
+T["shown"]["keeps an archived subtree, or as much as arch: says"] = function()
+  eq(org_headings("* A :ARCHIVE:\n** B\n* C :work:"), { 1, 2, 3 })
+  eq(org_headings("#+OPTIONS: arch:headline\n* A :ARCHIVE:\n** B\n* C"), { 2, 4 })
   eq(org_headings("#+OPTIONS: arch:nil\n* A :ARCHIVE:\n** B\n* C"), { 4 })
   eq(org_headings("#+OPTIONS: arch:t\n* A :ARCHIVE:\n** B\n* C"), { 2, 3, 4 })
 end
@@ -183,8 +184,9 @@ T["hidden lines are those pandoc leaves out with a heading"] = function()
   eq(sorted("a\n* A\nb\n**** C\nc"), {})
   eq(sorted("* COMMENT A\na\n** B\nb\n* C\nc"), { 1, 2, 3, 4 })
   eq(sorted("* A :noexport:\na\n* B\nb"), { 1, 2 })
-  -- An archived heading stays, what is below it goes.
-  eq(sorted("* A :ARCHIVE:\na\n** B\n* C"), { 2, 3 })
+  -- An archived subtree shows like any other, unless the file says otherwise.
+  eq(sorted("* A :ARCHIVE:\na\n** B\n* C"), {})
+  eq(sorted("#+OPTIONS: arch:headline\n* A :ARCHIVE:\na\n** B\n* C"), { 3, 4 })
 end
 
 -- What the page numbers its sections by has to be what pandoc writes.
@@ -202,6 +204,8 @@ T["shown headings are those pandoc writes"] = function()
     { "org", "#+OPTIONS: H:5\n* A\n** B\n*** C\n**** D\n***** E\n* F" },
     { "org", "#+OPTIONS: toc:nil\n*** C\n**** D\n* F" },
     { "org", "* A\n**** B :ARCHIVE:\n***** C\n* COMMENT :ARCHIVE:\n* E" },
+    { "org", "* A\n** B :ARCHIVE:\n*** C\n* COMMENT :ARCHIVE:\n** E\n* F" },
+    { "org", "#+OPTIONS: arch:headline\n* A\n**** B :ARCHIVE:\n***** C\n* COMMENT :ARCHIVE:\n* E" },
     { "org", "* A\n  #+OPTIONS: H:4 toc:nil H:2\n** B\n*** C\n* D" },
     { "org", "#+OPTIONS: H:2\n* A\n** B\n*** C\n* D" },
     { "org", "#+TODO: NEXT | FIN\n* NEXT COMMENT a\n* NEXT b" },

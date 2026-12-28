@@ -130,8 +130,10 @@ M.builtin = {
     -- Lines run puts before the source. Only a_{b} is a subscript, so
     -- identifiers like file_name stay as written. Org options apply from
     -- where they stand, so a ^: option in the file takes over after it.
+    -- An archived subtree is part of a note, so the page shows it; pandoc
+    -- would only keep its heading.
     -- filters/org-preview.lua repeats this for org src blocks.
-    prelude = { "#+OPTIONS: ^:{}" },
+    prelude = { "#+OPTIONS: ^:{} arch:t" },
     -- Where filters/org-preview.lua leaves the source of d2 blocks.
     env = { ORG_PREVIEW_D2_DIR = d2.dir },
     -- defuse(line_text, line_number, problem): the line rewritten so the

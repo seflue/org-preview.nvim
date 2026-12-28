@@ -292,7 +292,8 @@ end
 --- shows from the cursor on, `near = 0`. A line that shows none (blank, a
 --- drawer, a #+ line, an image) lends the words of the next shown line in
 --- its section (`near = 1`), or of the previous one at the section's end
---- (`near = -1`). nil when the section shows no words at all.
+--- (`near = -1`). When the section shows no words at all, the place is its
+--- heading, or nil before the first one.
 ---@param lines string[]
 ---@param headings integer[]
 ---@param line integer 1-based
@@ -324,6 +325,7 @@ function M.cursor_words(lines, headings, line, col, hidden)
       i = i + step
     end
   end
+  return index > 0 and { heading = true } or nil
 end
 
 --- The nearest line above `line` in its section that shows words on the

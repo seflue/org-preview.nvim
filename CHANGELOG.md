@@ -18,6 +18,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A click in the table of contents moves the cursor in Neovim to that heading.
   `C-o` or the browser's Back button returns.
+- Subtrees tagged `ARCHIVE` appear in the preview. Before, only their heading
+  did. `#+OPTIONS: arch:headline` brings that back.
 - Mermaid diagrams use Mermaid 13 and its new look. Set
   `mermaid_style = "classic"` to keep the old one.
 - When pandoc cannot read a line, the banner that names it appears sooner on
@@ -44,6 +46,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is a heading of level 4 or deeper.
 - Scroll sync no longer drifts after a heading of level 4 or deeper or after
   an archived subtree.
+- The cursor marker stays at the heading while the cursor is in a section that
+  shows no text.
 - Links to a heading no longer end in a code block that contains the same
   heading. If two headings have the same name, the page scrolls to the one
   the link leads to.

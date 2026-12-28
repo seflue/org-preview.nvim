@@ -76,8 +76,9 @@ end
 ---   * the exclude tags are noexport, unless #+EXCLUDE_TAGS: says otherwise;
 ---     that replaces the default and may sit anywhere in the file
 ---   * COMMENT counts after an optional TODO keyword, not after a priority
----   * :ARCHIVE: keeps the heading, at any level, and drops what is below;
----     #+OPTIONS: arch:nil drops the heading too, arch:t keeps all. It counts
+---   * an :ARCHIVE: subtree shows, since backends.lua sets arch:t. With
+---     #+OPTIONS: arch:headline in the file only its heading does, at any
+---     level, and with arch:nil not even that. The tag counts
 ---     before COMMENT
 ---   * there is no SELECT_TAGS support
 ---   * levels 1 to 3 are headings, or 1 to n (at most 6) with #+OPTIONS: H:n;
@@ -86,7 +87,7 @@ local function org_headings(lines)
   local exclude = { noexport = true }
   local todo = { TODO = true, DONE = true }
   local depth = 3
-  local archived = "headline"
+  local archived = "t"
   local found, exclude_set = {}, false
   M.each_outside_blocks(lines, function(i, line)
     local stars, rest = line:match("^(%*+)%s+(.*)$")

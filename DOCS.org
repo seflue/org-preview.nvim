@@ -75,6 +75,10 @@
 
 ** Org
 
+   Subtrees tagged =ARCHIVE= are shown. Put =#+OPTIONS: arch:headline= at the
+   top of a file to see only their heading. =COMMENT= and =noexport= subtrees
+   stay out of the page.
+
    TODO keywords, priorities and tags have their own style. The blocks
    =note=, =tip=, =important=, =warning= and =caution= appear as callouts.
    KaTeX renders the math. Checkboxes are read-only, because ticking one
@@ -369,7 +373,7 @@
   In Org files the count skips what pandoc skips: =COMMENT= headings and
   those tagged =noexport=, or the tags in =#+EXCLUDE_TAGS:= if you set it.
   Headings below level 3 become list items, unless =#+OPTIONS: H:n= allows
-  more. An =:ARCHIVE:= heading counts, but not what is below it.
+  more.
 
 * Security
 
