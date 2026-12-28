@@ -6,7 +6,9 @@ local M = {}
 ---@class OrgPreviewHeading
 ---@field line integer
 ---@field title string without markers, priority cookie and tags
----@field shown boolean whether the page shows it
+---@field shown boolean whether the page shows it as a heading
+---@field left_out boolean|nil the page shows neither it nor what is below it
+---@field closed boolean|nil the page shows it, but nothing below it
 
 -- Name of the org block a line opens or closes: "src" for #+begin_src, ":"
 -- for a dynamic block's #+begin: line.
@@ -123,7 +125,9 @@ local function org_headings(lines)
     if skip_level and h.level <= skip_level then
       skip_level = nil
     end
-    if not skip_level then
+    if skip_level then
+      h.left_out = true
+    else
       local title = h.rest
       local keyword, after = title:match("^(%S+)%s+(.*)$")
       if keyword and todo[keyword] then
@@ -140,9 +144,11 @@ local function org_headings(lines)
       end
       if excluded or (archive and archived == "nil") or (comment and not archive) then
         skip_level = h.level
+        h.left_out = true
       elseif archive then
         h.shown = h.level <= 6
-        skip_level = archived == "headline" and h.level or nil
+        h.closed = archived == "headline"
+        skip_level = h.closed and h.level or nil
       elseif h.level <= depth then
         h.shown = true
       end
@@ -293,6 +299,23 @@ function M.shown(lines, filetype)
   return vim.tbl_filter(function(h)
     return h.shown
   end, M.all(lines, filetype))
+end
+
+--- The lines the page leaves out because of a heading, as a set.
+---@param lines string[]
+---@param filetype string "org" or "markdown"
+---@return table<integer, true>
+function M.hidden(lines, filetype)
+  local hidden = {}
+  local all = M.all(lines, filetype)
+  for i, h in ipairs(all) do
+    if h.left_out or h.closed then
+      for line = h.left_out and h.line or h.line + 1, all[i + 1] and all[i + 1].line - 1 or #lines do
+        hidden[line] = true
+      end
+    end
+  end
+  return hidden
 end
 
 --- Index in list of the heading `line` lies under, 0 before the first one.

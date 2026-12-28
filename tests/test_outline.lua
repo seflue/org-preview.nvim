@@ -171,6 +171,22 @@ T["index_at counts the headings down to a line"] = function()
   )
 end
 
+T["hidden lines are those pandoc leaves out with a heading"] = function()
+  local function hidden(text)
+    return vim.tbl_keys(outline.hidden(lines(text), "org"))
+  end
+  local function sorted(text)
+    local list = hidden(text)
+    table.sort(list)
+    return list
+  end
+  eq(sorted("a\n* A\nb\n**** C\nc"), {})
+  eq(sorted("* COMMENT A\na\n** B\nb\n* C\nc"), { 1, 2, 3, 4 })
+  eq(sorted("* A :noexport:\na\n* B\nb"), { 1, 2 })
+  -- An archived heading stays, what is below it goes.
+  eq(sorted("* A :ARCHIVE:\na\n** B\n* C"), { 2, 3 })
+end
+
 -- What the page numbers its sections by has to be what pandoc writes.
 T["shown headings are those pandoc writes"] = function()
   if vim.fn.executable("pandoc") == 0 then

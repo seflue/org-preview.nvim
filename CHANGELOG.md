@@ -38,7 +38,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file.
 - A D2 diagram stays on the board you selected when you add its first
   scenario or step.
-- Scroll sync finds the cursor's line when it contains symbols such as `→`.
+- Scroll sync finds the cursor's line when it contains symbols such as `→` or
+  is a heading of level 4 or deeper.
 - Scroll sync no longer drifts after a heading of level 4 or deeper or after
   an archived subtree.
 - Links to a heading no longer end in a code block that contains the same

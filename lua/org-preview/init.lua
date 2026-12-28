@@ -55,7 +55,7 @@ local state = {
   settling = 0, -- vim.uv.now() until which the window may still move for the page
   settle_timer = nil, -- fires once the window rests
   recent_win = nil, -- window that last showed the previewed buffer in use
-  headings = nil, -- { buf, tick, list }: heading_lines of the previewed buffer
+  headings = nil, -- { buf, tick, list, hidden }: heading_lines of the previewed buffer
   reveal = nil, -- { buf, view? }: what reveal() shows once the page has that buffer
 }
 
@@ -101,8 +101,8 @@ local function view_top(win)
   end)
 end
 
--- Lines of the headings the page shows, only recomputed once the buffer has
--- changed.
+-- Lines of the headings the page shows, and the set of lines it leaves out,
+-- only recomputed once the buffer has changed.
 local function heading_lines(buf)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local cached = state.headings
@@ -112,9 +112,10 @@ local function heading_lines(buf)
     for i, h in ipairs(outline.shown(lines, vim.bo[buf].filetype)) do
       cached.list[i] = h.line
     end
+    cached.hidden = outline.hidden(lines, vim.bo[buf].filetype)
     state.headings = cached
   end
-  return cached.list
+  return cached.list, cached.hidden
 end
 
 -- The side the reader acted on last leads: it decides what both show, and the
@@ -144,11 +145,11 @@ end
 -- there, by which the page finds the line. The anchor is their fallback.
 local function cursor_place(win)
   local cursor = vim.api.nvim_win_get_cursor(win)
-  local headings = heading_lines(state.buf)
+  local headings, hidden = heading_lines(state.buf)
   local place = sync.line_to_anchor(headings, cursor[1], vim.api.nvim_buf_line_count(state.buf))
   if vim.bo[state.buf].filetype ~= "markdown" then
     local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-    local found = sync.cursor_words(lines, headings, cursor[1], cursor[2])
+    local found = sync.cursor_words(lines, headings, cursor[1], cursor[2], hidden)
     if found then
       place.heading, place.words, place.near = found.heading, found.words, found.near
     end
@@ -723,7 +724,7 @@ local function scroll(msg)
     return
   end
   local count = vim.api.nvim_buf_line_count(state.buf)
-  local headings = heading_lines(state.buf)
+  local headings, hidden = heading_lines(state.buf)
   local target, col
   if msg.heading == true and headings[anchor.index] then
     target = headings[anchor.index]
@@ -731,7 +732,7 @@ local function scroll(msg)
     local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
     target, col = sync.find_in_section(lines, headings, anchor, msg.text)
     if target and finite(msg.gap) then
-      local above = sync.text_line_before(lines, headings, target)
+      local above = sync.text_line_before(lines, headings, target, hidden)
       target = math.floor(above + math.max(0, math.min(msg.gap, 1)) * (target - above) + 0.5)
       col = nil
     end

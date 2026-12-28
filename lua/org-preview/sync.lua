@@ -246,9 +246,11 @@ local function shown_words(line, col)
   return words
 end
 
---- Lines of a section the page shows as text: not the heading, not a
---- #+keyword or comment line, not a property drawer or a comment block.
-local function shown_lines(lines, first, last)
+--- Lines of a section the page shows as text: not its heading, not a
+--- #+keyword or comment line, not a property drawer or a comment block, and
+--- none of `hidden` (see outline.lua). A deeper heading is text to the page.
+local function shown_lines(lines, headings, index, hidden)
+  local first, last = section(headings, index, #lines)
   local shown = {}
   local block, drawer
   for i = first, last do
@@ -272,9 +274,14 @@ local function shown_lines(lines, first, last)
         block = name
       elseif drawer_name then
         drawer = drawer_name:lower()
-      elseif not (line:match("^%s*#%+") or line:match("^%s*#%s") or line:match("^%s*#$") or line:match("^%*+%s")) then
+      elseif not (line:match("^%s*#%+") or line:match("^%s*#%s") or line:match("^%s*#$")) then
         shown[i] = true
       end
+    end
+  end
+  for i = first, last do
+    if i == headings[index] or (hidden and hidden[i]) then
+      shown[i] = nil
     end
   end
   return shown
@@ -290,14 +297,15 @@ end
 ---@param headings integer[]
 ---@param line integer 1-based
 ---@param col integer 0-based byte column
+---@param hidden table<integer, true>|nil lines the page leaves out
 ---@return { words: string[], near: integer }|{ heading: true }|nil
-function M.cursor_words(lines, headings, line, col)
+function M.cursor_words(lines, headings, line, col, hidden)
   local index = M.line_to_anchor(headings, line, #lines).index
   if headings[index] == line then
     return { heading = true }
   end
   local first, last = section(headings, index, #lines)
-  local shown = shown_lines(lines, first, last)
+  local shown = shown_lines(lines, headings, index, hidden)
   if shown[line] then
     local words = shown_words(lines[line], col)
     if #words > 0 then
@@ -323,11 +331,12 @@ end
 ---@param lines string[]
 ---@param headings integer[]
 ---@param line integer 1-based
+---@param hidden table<integer, true>|nil lines the page leaves out
 ---@return integer
-function M.text_line_before(lines, headings, line)
+function M.text_line_before(lines, headings, line, hidden)
   local index = M.line_to_anchor(headings, line, #lines).index
-  local first, last = section(headings, index, #lines)
-  local shown = shown_lines(lines, first, last)
+  local first = section(headings, index, #lines)
+  local shown = shown_lines(lines, headings, index, hidden)
   for i = line - 1, first, -1 do
     if shown[i] and #shown_words(lines[i], 0) > 0 then
       return i

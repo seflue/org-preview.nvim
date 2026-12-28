@@ -391,6 +391,11 @@ the anchor when it finds none. Both sides split text into words by the same
 rule, once in =sync.lua= and once in =words.js=. The examples in
 =tests/fixtures/words.json= check both.
 
+A line that the page does not show as text, such as a blank line or a
+=#+begin_src=, borrows the words of the next line that does. =outline.hidden()=
+says which lines are missing because of their heading, for example below
+=COMMENT=. A deep heading is not one of them: pandoc writes it as text.
+
 From Neovim to the page, words are only sent for Org. Markdown relies on the
 anchor.
 

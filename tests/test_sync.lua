@@ -1,5 +1,6 @@
 local eq = MiniTest.expect.equality
 local sync = require("org-preview.sync")
+local outline = require("org-preview.outline")
 
 local T = MiniTest.new_set()
 
@@ -224,6 +225,20 @@ end
 
 T["cursor_words"]["marks a heading line"] = function()
   eq(words(2), { heading = true })
+end
+
+T["cursor_words"]["finds a heading the page shows as text"] = function()
+  local text = lines("* A\none\n**** TODO Deep *down* :tag:\n\nbelow")
+  eq(sync.cursor_words(text, { 1 }, 3, 0), { words = { "TODO", "Deep", "down", "tag" }, near = 0 })
+  eq(sync.cursor_words(text, { 1 }, 2, 0), { words = { "one" }, near = 0 })
+end
+
+T["cursor_words"]["never takes words of a line the page leaves out"] = function()
+  local text = lines("* A\none\n** COMMENT B\nhidden\n**** C\n\n")
+  local hidden = outline.hidden(text, "org")
+  for line = 3, 7 do
+    eq(sync.cursor_words(text, { 1 }, line, 0, hidden), { words = { "one" }, near = -1 })
+  end
 end
 
 T["cursor_words"]["takes the next text line for a line the page does not show"] = function()
