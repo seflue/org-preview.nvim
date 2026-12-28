@@ -66,6 +66,38 @@ T["a failed render names the first line the backend cannot read"] = function()
   eq(got[3], { { line = 3, message = "unexpected end of input" } })
 end
 
+-- A backend with a read command: both log to a file, full renders as F and
+-- reads as R. The full command also fails on LATE, which reading accepts.
+local function with_read(log)
+  local script = 'in=$(cat); printf %s "$1" >>"$2"; case $in in *BAD*) echo bad >&2; exit 64;; esac; '
+  return {
+    cmd = {
+      "sh",
+      "-c",
+      script .. 'case $in in *LATE*) echo late >&2; exit 1;; esac; printf %s "$in"',
+      "sh",
+      "F",
+      log,
+    },
+    read = { "sh", "-c", script, "sh", "R", log },
+  }
+end
+
+T["the search for a line only reads, it does not render"] = function()
+  local log = vim.fn.tempname()
+  local lines = vim.split(("fine "):rep(64), " ", { trimempty = true })
+  lines[60] = "BAD"
+  local got = run(with_read(log), lines)
+  eq(got[3], { { line = 60, message = "bad" } })
+  local calls = table.concat(vim.fn.readfile(log))
+  eq(select(2, calls:gsub("F", "")), 1)
+end
+
+T["a line that reads but does not render is found all the same"] = function()
+  local got = run(with_read(vim.fn.tempname()), { "fine", "fine", "a LATE line", "fine" })
+  eq(got[3], { { line = 3, message = "late" } })
+end
+
 T["a failure that no line causes names no line"] = function()
   local broken = { cmd = { "sh", "-c", "cat >/dev/null; echo 'no template' >&2; exit 1" } }
   local got = run(broken, { "fine", "fine", "fine" })

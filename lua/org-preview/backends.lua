@@ -7,6 +7,8 @@
 --   render function(lines, cb)  optional; overrides cmd for non-CLI backends
 --   defuse function(line, n, problem)  optional; the line rewritten as plain
 --          text, for a line cmd cannot read (see run); problem as in run
+--   read   string[]  optional; a command that fails on the lines cmd fails to
+--          read but does less, for the search for such a line; output unused
 --   env    table   optional; environment variables added for cmd
 local M = {}
 
@@ -122,6 +124,9 @@ M.builtin = {
       "--template",
       vim.fs.joinpath(plugin_root, "templates", "pandoc.html"),
     },
+    -- The same reader without filter, template and HTML. JSON is the
+    -- cheapest output that still reads the whole document.
+    read = { "pandoc", "-f", "org+smart", "-t", "json" },
     -- Lines run puts before the source. Only a_{b} is a subscript, so
     -- identifiers like file_name stay as written. Org options apply from
     -- where they stand, so a ^: option in the file takes over after it.
@@ -238,6 +243,19 @@ function M.run(backend, lines, cb, cwd, alive)
   local function found()
     return #problems > 0 and problems or nil
   end
+  -- With the read command when that fails on the input too. When it does
+  -- not, a later step such as the filter fails, which only cmd shows.
+  local function search(input, why, done)
+    if not backend.read then
+      return locate(backend, input, cwd, alive, why, done)
+    end
+    local reader = vim.tbl_extend("force", backend, { cmd = backend.read })
+    exec(reader, input, cwd, function(ok)
+      if alive() then
+        locate(ok and backend or reader, input, cwd, alive, why, done)
+      end
+    end)
+  end
   local attempt
   local function blame(input, err, line, why)
     if defused[line] then
@@ -264,7 +282,7 @@ function M.run(backend, lines, cb, cwd, alive)
       if not stderr or #input == 0 or #problems >= max_defused or not alive() then
         return cb(nil, err, found())
       end
-      locate(backend, input, cwd, alive, reason(stderr), function(line, why)
+      search(input, reason(stderr), function(line, why)
         if line > 1 then
           return blame(input, err, line, why)
         end
@@ -315,6 +333,7 @@ function M.get(spec, opts)
     local from = vim.fn.index(b.cmd, "-f") + 2
     assert(from > 1, "pandoc backend without -f")
     b.cmd[from] = "gfm"
+    b.read[vim.fn.index(b.read, "-f") + 2] = "gfm"
     b.prelude = nil
     b.defuse = defuse_markdown
   end

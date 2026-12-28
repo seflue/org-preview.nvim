@@ -472,7 +472,7 @@ One rule applies everywhere: *an error never removes what was readable before.*
 | A link                       | The page stays as it is, Neovim shows a message               |
 
 pandoc rejects a whole document because of one bad line, which happens often
-while typing. =backends.lua= then looks for the line: it renders shorter and
+while typing. =backends.lua= then looks for the line: it reads shorter and
 longer beginnings of the document until it has the shortest one that fails.
 The last line of that is the culprit. It is replaced by a harmless version
 and the document renders again. Only the text sent to pandoc changes, never

@@ -12,6 +12,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Mermaid diagrams use Mermaid 13 and its new look. Set
   `mermaid_style = "classic"` to keep the old one.
+- When pandoc cannot read a line, the banner that names it appears sooner on
+  long files.
 
 ### Removed
 
