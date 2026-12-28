@@ -23,6 +23,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A D2 diagram stays on the board you selected when you add its first
   scenario or step.
 - Scroll sync finds the cursor's line when it contains symbols such as `→`.
+- The cursor marker stays at its line when the layout changes, for example
+  when you toggle the sidebar or switch the theme.
 
 ## [0.2.1] - 2026-12-27
 

@@ -6,10 +6,12 @@ import { es, post } from './server.js';
 const main = document.getElementById('org-preview-root');
 // Neovim's cursor: the page scrolls so its place (see places.js) sits at the
 // same relative height of the viewport as the cursor in its window, and a
-// bar in the left margin marks the spot. syncOn is false while sync is off; the page then neither moves
-// nor sends anything.
+// bar in the left margin marks the spot. syncOn is false while sync is off;
+// the page then neither moves nor sends anything.
 const cursorMarker = document.getElementById('org-preview-cursor');
 let syncOn = true;
+// The document y of the place under the marker, null before the first one.
+let markedY = null;
 // scrollY right after a scroll the page made itself. A scroll event that
 // still reports it is that scroll's echo, not the reader's.
 let syncScrollY = null;
@@ -18,12 +20,29 @@ const placeMarker = y => {
   cursorMarker.style.top = y + 'px';
   cursorMarker.style.left = main.getBoundingClientRect().left + scrollX - 12 + 'px';
 };
+// The text moves under the marker without a word from Neovim: the sidebar or
+// the theme changes, the window gets narrower, a late diagram arrives. The
+// marker goes along, the page does not scroll.
+let markerDue = false;
+const followLayout = () => {
+  if (markerDue || !markedY || !syncOn) return;
+  markerDue = true;
+  requestAnimationFrame(() => {
+    markerDue = false;
+    if (syncOn) placeMarker(markedY());
+  });
+};
+addEventListener('resize', followLayout);
+new ResizeObserver(followLayout).observe(main);
+// The sidebar can shift <main> without a change of its size.
+new MutationObserver(followLayout).observe(document.body, { attributes: true });
 es.addEventListener('sync', e => {
   const s = JSON.parse(e.data);
   syncOn = s.on;
   cursorMarker.hidden = !s.on;
   if (!s.on) return;
-  const y = cursorY(s);
+  markedY = () => cursorY(s);
+  const y = markedY();
   // scroll: false moves the marker only, after Neovim moved its view.
   if (s.scroll !== false) {
     scrollTo({ top: y - s.ratio * innerHeight, behavior: 'instant' });
@@ -63,9 +82,14 @@ addEventListener('scroll', () => {
 document.addEventListener('mouseup', e => {
   const sel = getSelection();
   if (!syncOn || e.target.closest('a') || sel.isCollapsed || !sel.toString().trim()) return;
-  const range = sel.getRangeAt(0);
+  const range = sel.getRangeAt(0).cloneRange();
   if (!main.contains(range.startContainer) || range.startContainer.parentElement?.closest('#TOC')) return;
   const y = scrollY + range.getBoundingClientRect().top;
+  const anchor = anchorAt(y);
+  // The range moves with its text, also after the reader drops the selection.
+  // An update can remove the text; then the anchor is what is left.
+  markedY = () => range.getClientRects().length
+    ? scrollY + range.getBoundingClientRect().top : cursorY(anchor);
   placeMarker(y);
-  post('select', { ...anchorAt(y), text: sel.toString().slice(0, 500) }).catch(() => {});
+  post('select', { ...anchor, text: sel.toString().slice(0, 500) }).catch(() => {});
 });
