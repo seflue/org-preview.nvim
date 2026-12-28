@@ -208,12 +208,14 @@ local function chain_of(path)
   return chain, hint
 end
 
---- The boards d2 wrote, as { path, parent, kind, name }, root first, each
---- board followed by its children: those the source declares in its
---- order, then the rest by name. The files decide which boards exist; the
---- source decides kind and order. A board the source does not declare
---- (one from a spread import) has its folder's kind, but is never a step:
---- its place in a sequence is unknown.
+--- The boards d2 wrote, as { id, path, parent, kind, name }, root first,
+--- each board followed by its children: those the source declares in its
+--- order, then the rest by name. The id joins the names from the root down
+--- ("/" for the root) and parent is an id: unlike the path they stay the
+--- same when a new sibling makes d2 add a kind folder. The files decide
+--- which boards exist; the source decides kind and order. A board the
+--- source does not declare (one from a spread import) has its folder's
+--- kind, but is never a step: its place in a sequence is unknown.
 local function board_list(paths, source)
   local by_key = {}
   for _, p in ipairs(paths) do
@@ -223,14 +225,15 @@ local function board_list(paths, source)
   local out = {}
   local function visit(key, decl, parent, kind)
     local b = by_key[key]
-    out[#out + 1] = { path = b.path, parent = parent, kind = b.hint or kind, name = b.name }
+    local id = key == "" and "/" or key
+    out[#out + 1] = { id = id, path = b.path, parent = parent, kind = b.hint or kind, name = b.name }
     local prefix = key == "" and "" or key .. "/"
     local done = {}
     for _, d in ipairs(decl) do
       local k = prefix .. d.name
       if by_key[k] and not done[k] then
         done[k] = true
-        visit(k, d.children, b.path, d.kind)
+        visit(k, d.children, id, d.kind)
       end
     end
     local rest = {}
@@ -243,7 +246,7 @@ local function board_list(paths, source)
     for _, k in ipairs(rest) do
       local hint = by_key[k].hint
       by_key[k].hint = hint ~= "step" and hint or nil
-      visit(k, {}, b.path, nil)
+      visit(k, {}, id, nil)
     end
   end
   if by_key[""] then

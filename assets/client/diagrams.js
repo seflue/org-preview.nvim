@@ -1,10 +1,7 @@
 // Diagrams: Mermaid, drawn in the page, and d2, drawn by the server
 // (d2.lua), with the board bar above a d2 diagram and the fullscreen view.
 import { es } from './server.js';
-import {
-  boardLabel, boardTitle, byPathOf, childrenOf, levelOf, moveTarget, nearestBoard, rememberBoard,
-  startLabel, stepLabel, stepTarget, stepsOf,
-} from './boards.js';
+import { boardLabel, boardTree, startLabel, stepLabel } from './boards.js';
 
 const main = document.getElementById('org-preview-root');
 // Holds the backend's HTML of a node the client has drawn (see main.js).
@@ -63,7 +60,7 @@ export const renderDiagram = async (el, source) => {
 // d2 diagrams render on the server (d2.lua). The page asks for the
 // diagram's boards in its scheme and shows the selected board's SVG; a
 // diagram with several boards gets a board navigation above it. The
-// selection lives as data-board on the block's tabs wrapper.
+// selection lives as data-board, a board id, on the block's tabs wrapper.
 const d2Scheme = pageScheme;
 const d2Waiting = new Map();
 // Resolves on the next d2 event for key (hash/scheme), or after 10 s in
@@ -73,7 +70,7 @@ const d2Done = key => new Promise(resolve => {
   d2Waiting.get(key).push(resolve);
   setTimeout(resolve, 10000);
 });
-// Per rendered block: { base, boards, board }.
+// Per rendered block: { base, tree, board }, board being an id.
 const d2State = new WeakMap();
 const latestBoard = new WeakMap();
 const fetchBoard = async (base, path) => {
@@ -82,30 +79,35 @@ const fetchBoard = async (base, path) => {
   // Parsed apart from the page, so a <script> in it stays inert.
   return new DOMParser().parseFromString(await res.text(), 'text/html').body.querySelector('svg');
 };
-const boardButton = (path, label) => {
+const boardButton = (id, label) => {
   const b = document.createElement('button');
   b.type = 'button';
-  b.dataset.board = path ?? '';
+  b.dataset.board = id ?? '';
   b.textContent = label;
   return b;
 };
+const boardTitle = (tree, b) => {
+  if (b.kind !== 'scenario') return null;
+  const parent = tree.get(b.parent);
+  return 'Scenario: builds on ' + (parent.parent == null ? 'the top level' : boardLabel(parent));
+};
 // A tooltip names the board and the keys that reach it, one per line.
 const titleOf = (...lines) => lines.filter(Boolean).join('\n');
-// Per block, the child last shown under each board (see rememberBoard).
+// Per block, the child last shown under each board (see boards.js).
 const lastChild = new WeakMap();
 let boardMenuSeq = 0;
 // A › opens the children of the board left of it, as in a file manager's
 // address bar: between two links they are the right one and its siblings,
 // at the end the level below. Without children there is no › at the end.
-const boardMenu = (byPath, kids, here, key, title) => {
+const boardMenu = (tree, parent, here, key, title) => {
   const menu = document.createElement('div');
   menu.id = 'org-preview-board-menu-' + ++boardMenuSeq;
   menu.className = 'org-preview-board-menu';
   menu.popover = 'auto';
-  for (const k of kids) {
-    const item = boardButton(k.path, boardLabel(k));
+  for (const k of tree.childrenOf(parent.id)) {
+    const item = boardButton(k.id, boardLabel(k));
     item.dataset.nav = key;
-    item.title = titleOf(boardTitle(byPath, k));
+    item.title = titleOf(boardTitle(tree, k));
     if (k === here) item.setAttribute('aria-current', 'true');
     menu.append(item);
   }
@@ -122,20 +124,17 @@ const boardMenu = (byPath, kids, here, key, title) => {
 // slot of its own at the right: ‹ › and a select that counts them. The
 // slot stays in place with one width for the whole diagram, disabled and
 // empty when the board has no steps.
-const boardNav = (boards, path) => {
-  const byPath = byPathOf(boards);
-  const here = levelOf(byPath, path);
+const boardNav = (tree, id) => {
+  const { chain, level: here, steps, step } = tree.at(id);
   const nav = document.createElement('nav');
   nav.className = 'org-preview-boards';
   nav.setAttribute('aria-label', 'Boards');
   nav.tabIndex = -1;
   const crumbs = document.createElement('span');
   crumbs.className = 'org-preview-board-crumbs';
-  const chain = [];
-  for (let b = here; b; b = byPath.get(b.parent)) chain.unshift(b);
   chain.forEach((b, i) => {
     if (i) {
-      crumbs.append(...boardMenu(byPath, childrenOf(boards, chain[i - 1].path), b, 'sep:' + i,
+      crumbs.append(...boardMenu(tree, chain[i - 1], b, 'sep:' + i,
         titleOf('Boards in ' + boardLabel(chain[i - 1]), b === here && '(j k, ↓ ↑)')));
     }
     let name;
@@ -144,45 +143,40 @@ const boardNav = (boards, path) => {
       name.textContent = boardLabel(b);
       name.setAttribute('aria-current', 'true');
     } else {
-      name = boardButton(b.path, boardLabel(b));
+      name = boardButton(b.id, boardLabel(b));
       name.dataset.nav = 'crumb:' + i;
     }
     name.className = 'org-preview-board-crumb';
-    name.title = titleOf(b.parent == null && 'Top level', boardTitle(byPath, b),
+    name.title = titleOf(b.parent == null && 'Top level', boardTitle(tree, b),
       i === chain.length - 2 && 'Up a level (h, ←)');
     crumbs.append(name);
   });
-  const below = childrenOf(boards, here.path);
-  if (below.length) {
-    crumbs.append(...boardMenu(byPath, below, null, 'sep:' + chain.length,
+  if (tree.childrenOf(here.id).length) {
+    crumbs.append(...boardMenu(tree, here, null, 'sep:' + chain.length,
       'One level down (l, →)'));
   }
-  const stepTexts = [];
-  for (const owner of new Set(boards.filter(b => b.kind === 'step').map(b => b.parent))) {
-    const group = stepsOf(boards, owner).steps;
-    stepTexts.push(startLabel(group.length), ...group.map((s, i) => stepLabel(s, i, group.length)));
-  }
-  const { owner, steps, at } = stepsOf(boards, path);
+  const stepTexts = tree.stepRuns().flatMap(run =>
+    [startLabel(run.length), ...run.map((s, i) => stepLabel(s, i, run.length))]);
   const stepper = document.createElement('span');
   stepper.className = 'org-preview-stepper';
-  const back = boardButton(stepTarget(boards, path, -1), '‹');
-  const next = boardButton(stepTarget(boards, path, 1), '›');
+  const back = boardButton(tree.move(id, 'stepPrev'), '‹');
+  const next = boardButton(tree.move(id, 'stepNext'), '›');
   back.dataset.nav = 'back';
   next.dataset.nav = 'next';
   back.setAttribute('aria-label', 'Previous step');
   next.setAttribute('aria-label', 'Next step');
   back.title = 'Previous step (p, Page Up)';
   next.title = 'Next step (n, Page Down)';
-  back.disabled = at === 0;
-  next.disabled = at === steps.length;
+  back.disabled = step === 0;
+  next.disabled = step === steps.length;
   const pick = document.createElement('select');
   pick.dataset.nav = 'step';
   pick.title = 'Steps (n p, Page Down Page Up)';
   // One width for the whole diagram, so the slot never moves.
   pick.style.width = Math.min(28, Math.max(4, ...stepTexts.map(t => t.length))) + 4 + 'ch';
   if (steps.length) {
-    pick.append(new Option(startLabel(steps.length), owner, at === 0, at === 0),
-      ...steps.map((s, i) => new Option(stepLabel(s, i, steps.length), s.path, at === i + 1, at === i + 1)));
+    pick.append(new Option(startLabel(steps.length), here.id, step === 0, step === 0),
+      ...steps.map((s, i) => new Option(stepLabel(s, i, steps.length), s.id, step === i + 1, step === i + 1)));
     for (const o of pick.options) o.title = o.text;
     pick.title = titleOf(pick.selectedOptions[0]?.text, pick.title);
   }
@@ -205,10 +199,10 @@ const swapNav = (box, nav, ...rest) => {
 // The block keeps the tallest board it has shown, so a shorter one does not
 // pull the page up under the bar. A new render resets the attributes.
 const showD2 = (el, svg) => {
-  const { boards, board } = d2State.get(el);
+  const { tree, board } = d2State.get(el);
   if (!lastChild.has(el)) lastChild.set(el, new Map());
-  rememberBoard(lastChild.get(el), boards, board);
-  swapNav(el, boards.length > 1 ? boardNav(boards, board) : null, svg);
+  tree.remember(lastChild.get(el), board);
+  swapNav(el, tree.size > 1 ? boardNav(tree, board) : null, svg);
   el.style.minHeight = el.getBoundingClientRect().height + 'px';
 };
 // Like renderDiagram: the previous output stays until the new one is
@@ -227,12 +221,13 @@ export const renderD2 = async (el, source) => {
     await done;
   }
   if (!current()) return;
-  let boards, board, svg, error;
+  let tree, board, svg, error;
   if (res?.ok) {
-    boards = await res.json();
-    board = nearestBoard(boards, el.closest('.org-preview-tabs')?.dataset.board);
-    svg = await fetchBoard(base, board);
-    if (!svg) error = 'd2: cannot load board ' + board;
+    tree = boardTree(await res.json());
+    board = tree.nearest(el.closest('.org-preview-tabs')?.dataset.board);
+    const path = tree.get(board)?.path;
+    svg = path && await fetchBoard(base, path);
+    if (!svg) error = 'd2: cannot load board ' + (path ?? 'index');
   } else {
     error = res ? await res.text() : 'd2: the preview server did not answer';
   }
@@ -244,7 +239,7 @@ export const renderD2 = async (el, source) => {
     msg.textContent = error;
     return el.prepend(msg);
   }
-  d2State.set(el, { base, boards, board });
+  d2State.set(el, { base, tree, board });
   const tabs = el.closest('.org-preview-tabs');
   if (tabs) tabs.dataset.board = board;
   showD2(el, svg);
@@ -293,28 +288,29 @@ const openDiagram = (svg, name, d2) => {
   showBox();
   stage.replaceChildren(copy);
   const st = d2 && d2State.get(d2);
-  swapNav(overlayBoards, st?.boards.length > 1 ? boardNav(st.boards, st.board) : null);
+  swapNav(overlayBoards, st?.tree.size > 1 ? boardNav(st.tree, st.board) : null);
   if (!overlay.open) overlay.showModal();
 };
 // diagram-<n>.svg, n counting the page's diagrams in order; a d2 board
-// other than Root adds its path.
+// other than Root adds its id.
 const diagramName = pre => {
   const n = [...main.querySelectorAll(DIAGRAMS)].indexOf(pre) + 1;
   const board = d2State.get(pre)?.board;
-  return 'diagram-' + n + (board && board !== 'index' ? '-' + board.replace(/\//g, '-') : '') + '.svg';
+  return 'diagram-' + n + (board && board !== '/' ? '-' + board.replace(/\//g, '-') : '') + '.svg';
 };
 // Shows another board of a d2 block, and in the open view if it shows
 // that block.
-const selectBoard = async (el, path) => {
+const selectBoard = async (el, id) => {
   const st = d2State.get(el);
-  if (!st || !path) return;
+  const board = st?.tree.get(id);
+  if (!board) return;
   const seq = ++diagramSeq;
   latestBoard.set(el, seq);
-  const svg = await fetchBoard(st.base, path);
+  const svg = await fetchBoard(st.base, board.path);
   if (latestBoard.get(el) !== seq || !svg || d2State.get(el) !== st) return;
-  st.board = path;
+  st.board = id;
   const tabs = el.closest('.org-preview-tabs');
-  if (tabs) tabs.dataset.board = path;
+  if (tabs) tabs.dataset.board = id;
   showD2(el, svg);
   if (view?.d2 === el) openDiagram(svg, diagramName(el), el);
 };
@@ -327,10 +323,10 @@ const followD2Link = (el, a) => {
   if (!st || !href) return;
   const origin = 'http://d2.invalid';
   let url;
-  try { url = new URL(href, origin + '/' + st.board + '.svg'); } catch { return; }
+  try { url = new URL(href, origin + '/' + st.tree.get(st.board).path + '.svg'); } catch { return; }
   if (url.origin === origin) {
     const path = decodeURIComponent(url.pathname.slice(1)).replace(/\.svg$/, '');
-    if (st.boards.some(b => b.path === path)) selectBoard(el, path);
+    selectBoard(el, st.tree.idOf(path));
   } else if (['http:', 'https:', 'mailto:'].includes(url.protocol)) {
     open(url.href, '_blank', 'noopener');
   }
@@ -394,8 +390,8 @@ document.addEventListener('keydown', e => {
   const el = overlay.open ? view?.d2 : e.target.closest?.('.org-preview-boards')?.closest(D2);
   if (!el || !d2State.has(el)) return;
   e.preventDefault();
-  const { boards, board } = d2State.get(el);
-  const to = moveTarget(boards, board, move, lastChild.get(el));
+  const { tree, board } = d2State.get(el);
+  const to = tree.move(board, move, lastChild.get(el));
   if (to) selectBoard(el, to);
 });
 // The dialog itself is hit only on its ::backdrop. A drag that ends there

@@ -18,6 +18,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Mermaid diagrams no longer support the ELK layout or `$$` math in labels.
   Mermaid 13 moved both to separate packages.
 
+### Fixed
+
+- A D2 diagram stays on the board you selected when you add its first
+  scenario or step.
+
 ## [0.2.1] - 2026-12-27
 
 ### Fixed

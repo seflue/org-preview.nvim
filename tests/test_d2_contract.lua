@@ -79,16 +79,32 @@ T["all boards, imported ones too, with kind and steps in source order"] = functi
   local body, code = boards(hash)
   eq(code, 200)
   eq(vim.json.decode(body, { luanil = { object = true } }), {
-    { path = "index" },
-    { path = "detail/index", parent = "index", kind = "layer", name = "detail" },
-    { path = "detail/zb", parent = "detail/index", kind = "step", name = "zb" },
-    { path = "detail/za", parent = "detail/index", kind = "step", name = "za" },
-    { path = "imp", parent = "index", kind = "layer", name = "imp" },
+    { id = "/", path = "index" },
+    { id = "detail", path = "detail/index", parent = "/", kind = "layer", name = "detail" },
+    { id = "detail/zb", path = "detail/zb", parent = "detail", kind = "step", name = "zb" },
+    { id = "detail/za", path = "detail/za", parent = "detail", kind = "step", name = "za" },
+    { id = "imp", path = "imp", parent = "/", kind = "layer", name = "imp" },
   })
   -- Board links are relative hrefs to the board's file.
   eq(svg(hash, "index"):find('href="detail/index.svg"', 1, true) ~= nil, true)
   eq(svg(hash, "detail/index"):find('href="../index.svg"', 1, true) ~= nil, true)
   eq(svg(hash, "imp"):find("q", 1, true) ~= nil, true)
+end
+
+T["a board keeps its id when a sibling of another kind moves its file"] = function()
+  local function ids(lines)
+    local list = vim.json.decode((boards(diagram(lines))))
+    local by_id = {}
+    for _, b in ipairs(list) do
+      by_id[b.id] = b.path
+    end
+    return by_id
+  end
+  eq(ids({ "x", "layers: { detail: { y } }" }), { ["/"] = "index", detail = "detail" })
+  eq(
+    ids({ "x", "layers: { detail: { y } }", "scenarios: { alt: { z } }" }),
+    { ["/"] = "index", detail = "layers/detail", alt = "scenarios/alt" }
+  )
 end
 
 T["a dark-theme-id leaves no OS-dependent colours"] = function()

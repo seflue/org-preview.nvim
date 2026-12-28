@@ -137,7 +137,7 @@ T["a d2 block is rendered through the d2 routes"] = function()
   local body
   body, code = H.get(URL .. "d2/" .. found[1] .. "/light/boards.json")
   eq(code, 200)
-  eq(json(body), { { path = "index" } })
+  eq(json(body), { { id = "/", path = "index" } })
   local svg
   svg, code = H.get(URL .. "d2/" .. found[1] .. "/light/index.svg", { "-D", "-" })
   eq(code, 200)
@@ -176,10 +176,10 @@ T["boards.json lists every board with kind, steps in source order"] = function()
   local body, code = boards(hash)
   eq(code, 200)
   eq(json(body), {
-    { path = "index" },
-    { path = "layers/a", parent = "index", kind = "layer", name = "a" },
-    { path = "steps/s2", parent = "index", kind = "step", name = "s2" },
-    { path = "steps/s1", parent = "index", kind = "step", name = "s1" },
+    { id = "/", path = "index" },
+    { id = "a", path = "layers/a", parent = "/", kind = "layer", name = "a" },
+    { id = "s2", path = "steps/s2", parent = "/", kind = "step", name = "s2" },
+    { id = "s1", path = "steps/s1", parent = "/", kind = "step", name = "s1" },
   })
   for _, board in ipairs({ "index", "layers/a", "steps/s2", "steps/s1" }) do
     local _, svg_code = H.get(URL .. ("d2/%s/light/%s.svg"):format(hash, board))
