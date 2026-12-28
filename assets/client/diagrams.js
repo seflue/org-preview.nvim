@@ -196,14 +196,11 @@ const swapNav = (box, nav, ...rest) => {
   const same = had && had !== 'step' && [...nav.querySelectorAll('[data-nav]')].find(c => c.dataset.nav === had && !c.disabled);
   (same || nav).focus();
 };
-// The block keeps the tallest board it has shown, so a shorter one does not
-// pull the page up under the bar. A new render resets the attributes.
 const showD2 = (el, svg) => {
   const { tree, board } = d2State.get(el);
   if (!lastChild.has(el)) lastChild.set(el, new Map());
   tree.remember(lastChild.get(el), board);
   swapNav(el, tree.size > 1 ? boardNav(tree, board) : null, svg);
-  el.style.minHeight = el.getBoundingClientRect().height + 'px';
 };
 // Like renderDiagram: the previous output stays until the new one is
 // there, and an error shows above it.

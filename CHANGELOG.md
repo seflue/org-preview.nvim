@@ -18,6 +18,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A click in the table of contents moves the cursor in Neovim to that heading.
   `C-o` or the browser's Back button returns.
+- The block around a D2 diagram is as high as the board it shows. Before, it
+  kept the height of the tallest one.
 - The cursor marker is as high as the line it marks. On a heading that wraps, it
   covers all lines.
 - Subtrees tagged `ARCHIVE` appear in the preview. Before, only their heading
