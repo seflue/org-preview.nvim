@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { headingText, longestRun, wordsIn } from '../../assets/client/words.js';
 
 const runs = (text, want) => longestRun(wordsIn(text), want);
+
+// The same examples check sync.lua (test_sync.lua).
+test('the page splits words as Neovim does', () => {
+  const examples = JSON.parse(readFileSync(new URL('../fixtures/words.json', import.meta.url), 'utf8'));
+  for (const { text, words, char } of examples) {
+    assert.deepEqual(wordsIn(text).map(w => w.word), words, char ?? text);
+  }
+});
 
 test('words are runs of letters and digits, with their place in the text', () => {
   assert.deepEqual(wordsIn('Über foo_bar, 3x'), [

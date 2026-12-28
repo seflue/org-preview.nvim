@@ -106,11 +106,11 @@ T["client switches a block's tab and wrapping, and keeps them across updates"] =
   eq(js:find("Object.assign(to.dataset, { tab: from.dataset.tab, wrap: from.dataset.wrap });", 1, true) ~= nil, true)
 end
 
-T["client reveals headings of the document, not of a previewed snippet"] = function()
-  local js = client("links.js")
-  local reveal = js:find("es.addEventListener('reveal'", 1, true)
-  local loop = js:find("main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6):not(.org-preview-preview *)')", reveal, true)
-  eq(loop ~= nil, true)
+T["client counts headings of the document, not of a previewed snippet"] = function()
+  -- The filter leaves the id off a snippet's headings (test_backends.lua).
+  local js = client("places.js")
+  eq(js:find("main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6)[id]')", 1, true) ~= nil, true)
+  eq(select(2, js:gsub("h1, h2", "")), 1)
 end
 
 T["build puts the diagram overlay outside main"] = function()

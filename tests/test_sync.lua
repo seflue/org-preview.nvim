@@ -228,6 +228,14 @@ T["find_in_section"]["ignores case and typographic punctuation"] = function()
   eq({ line, col }, { 6, 2 })
 end
 
+T["find_in_section"]["finds text across a symbol"] = function()
+  local text = lines("* A\nfoo x\nfoo → bar baz")
+  local line, col = sync.find_in_section(text, { 1 }, { index = 1, fraction = 0 }, "foo bar baz")
+  eq({ line, col }, { 3, 0 })
+  line, col = sync.find_in_section(text, { 1 }, { index = 1, fraction = 0 }, "foo → bar baz")
+  eq({ line, col }, { 3, 0 })
+end
+
 T["find_in_section"]["searches the heading line too"] = function()
   local line, col = find(2, 0, "Second")
   eq({ line, col }, { 8, 2 })
@@ -304,6 +312,20 @@ local function words(line, col)
   return sync.cursor_words(note, note_headings, line, col or 0)
 end
 
+T["cursor_words"]["splits words as the page does"] = function()
+  -- The same examples check the page (tests/client/words.test.mjs).
+  local examples = vim.json.decode(table.concat(vim.fn.readfile("tests/fixtures/words.json"), "\n"))
+  for _, e in ipairs(examples) do
+    local found = sync.cursor_words({ e.text }, {}, 1, 0)
+    eq({ e.char or e.text, found and found.words or {} }, { e.char or e.text, e.words })
+  end
+end
+
+T["cursor_words"]["starts at the word under a cursor behind a symbol"] = function()
+  eq(sync.cursor_words({ "foo → bar baz" }, {}, 1, #"foo → b"), { words = { "bar", "baz" }, near = 0 })
+  eq(sync.cursor_words({ "foo →bar baz" }, {}, 1, #"foo →b"), { words = { "bar", "baz" }, near = 0 })
+end
+
 T["cursor_words"]["gives the words the page shows, without markup or link targets"] = function()
   eq(words(7), { words = { "Some", "bold", "and", "code", "text", "see", "the", "docs" }, near = 0 })
 end
@@ -352,6 +374,52 @@ end
 
 T["cursor_words"]["gives nothing when the section shows no text"] = function()
   eq(sync.cursor_words(lines("* A\n:PROPERTIES:\n:END:\n* B"), { 1, 4 }, 2, 0), nil)
+end
+
+T["find_in_section"]["starts a word after a symbol"] = function()
+  local text = { "one", "Es dauert 10 µs lang", "a×b lang", "end" }
+  local anchor = { index = 0, fraction = 0 }
+  eq({ sync.find_in_section(text, {}, anchor, "µs lang") }, { 2, 13 })
+  eq({ sync.find_in_section(text, {}, anchor, "×b lang") }, { 3, 1 })
+end
+
+T["find_in_section"]["finds a selection that is only a symbol"] = function()
+  local text = { "one", "done ✅ here", "costs 5 € now", "end" }
+  local anchor = { index = 0, fraction = 0 }
+  eq({ sync.find_in_section(text, {}, anchor, "✅") }, { 2, 5 })
+  eq({ sync.find_in_section(text, {}, anchor, " €\n") }, { 3, 8 })
+  eq(sync.find_in_section(text, {}, anchor, "-"), nil)
+end
+
+T["find_in_section"]["takes a selected symbol literally before its words"] = function()
+  local text = { "one symbol", "Es dauert 10 µs lang", "end" }
+  eq({ sync.find_in_section(text, {}, { index = 0, fraction = 0 }, "µs") }, { 2, 13 })
+  -- Markup in the buffer: the words find it.
+  text[2] = "Es dauert *10* µs lang"
+  eq({ sync.find_in_section(text, {}, { index = 0, fraction = 0 }, "10 µs lang") }, { 2, 11 })
+end
+
+T["find_in_section"]["finds symbols across markup, not in a far copy"] = function()
+  local text = {
+    "Use =File= → =Save as= for it.",
+    "- it takes 20",
+    "  µs here",
+    "[[https://example.org][Foo]] → bar",
+    ("filler "):rep(20),
+    "Copies: File → Save as, 20 µs, Foo → bar.",
+  }
+  local function at(line, selected)
+    return sync.find_in_section(text, {}, { index = 0, fraction = (line - 0.5) / #text }, selected)
+  end
+  eq(at(1, "File → Save as"), 1)
+  eq(at(2, "20 µs"), 2)
+  eq(at(4, "Foo → bar"), 4)
+  eq(at(6, "Foo → bar"), 6)
+end
+
+T["find_in_section"]["finds symbols and typographic punctuation together"] = function()
+  local text = { "one", [["it's over" -- done → next...]], "end" }
+  eq(sync.find_in_section(text, {}, { index = 0, fraction = 0 }, "“it’s over” – done → next…"), 2)
 end
 
 return T

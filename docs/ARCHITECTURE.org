@@ -188,6 +188,7 @@ loads as they are, without a build step:
 | =boards.js=   | Knows the board tree of a d2 diagram and where a move leads      |
 | =links.js=    | Follows Org links and maps the history to Neovim's jumplist      |
 | =sync.js=     | Keeps cursor, scrolling and selection in step with Neovim        |
+| =places.js=   | Turns a place in the document into a height on the page and back |
 | =words.js=    | Defines what a word is and how headings compare                  |
 
 =boards.js= and =words.js= touch no page. Node runs their tests in
@@ -359,7 +360,9 @@ Neovim and the page show the same place, whichever side you move:
 A message names a place in two steps. The *anchor* is rough: the number of the
 heading and how far into its section the place is. The *words* at that place
 make it exact. The receiving side looks for them inside the section and uses
-the anchor when it finds none.
+the anchor when it finds none. Both sides split text into words by the same
+rule, once in =sync.lua= and once in =words.js=. The examples in
+=tests/fixtures/words.json= check both.
 
 From Neovim to the page, words are only sent for Org. Markdown relies on the
 anchor.

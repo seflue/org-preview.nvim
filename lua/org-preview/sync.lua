@@ -8,6 +8,66 @@ local M = {}
 
 local max_words = 6
 
+-- What a word is: a run of ASCII letters and digits and of anything beyond
+-- ASCII outside these blocks, which hold punctuation, symbols and emoji.
+-- The page splits its text by the same rule (assets/client/words.js);
+-- tests/fixtures/words.json checks both.
+local symbols = {
+  { 0x80, 0xBF },
+  { 0xD7, 0xD7 },
+  { 0xF7, 0xF7 },
+  { 0x2000, 0x2BFF },
+  { 0x2E00, 0x2E7F },
+  { 0x3000, 0x303F },
+  { 0xE000, 0xF8FF },
+  { 0xFE00, 0xFE6F },
+  { 0xFF00, 0xFF0F },
+  { 0xFF1A, 0xFF20 },
+  { 0x1F000, 0x1FAFF },
+}
+
+local function code_point(char)
+  local first, rest = char:byte(1), { char:byte(2, -1) }
+  -- The lead byte holds the bits its 2, 3 or 4 byte marker leaves.
+  local cp = first % 2 ^ (6 - #rest)
+  for _, byte in ipairs(rest) do
+    cp = cp * 64 + byte % 64
+  end
+  return cp
+end
+
+--- s with every symbol replaced by what replace(char, code_point) returns.
+local function replace_symbols(s, replace)
+  return (
+    s:gsub("[\194-\244][\128-\191]+", function(char)
+      local cp = code_point(char)
+      for _, block in ipairs(symbols) do
+        if cp >= block[1] and cp <= block[2] then
+          return replace(char, cp)
+        end
+      end
+    end)
+  )
+end
+
+--- s with a space for every byte of a symbol, so byte offsets stay and
+--- [%w\128-\255]+ matches exactly the words.
+local function blank_symbols(s)
+  return replace_symbols(s, function(char)
+    return (" "):rep(#char)
+  end)
+end
+
+--- s with every symbol set apart, so it counts as a word of its own. Quotes,
+--- dashes, dots and special spaces are blanked: the page draws them from
+--- plain ASCII, so the buffer rarely holds them.
+local function split_symbols(s)
+  return replace_symbols(s, function(char, cp)
+    local typographic = cp == 0xA0 or (cp >= 0x2000 and cp <= 0x206F)
+    return typographic and " " or " " .. char .. " "
+  end)
+end
+
 -- Name of the org block a line opens or closes: "src" for #+begin_src, ":"
 -- for a dynamic block's #+begin: line.
 local function org_block_name(line, word)
@@ -229,13 +289,12 @@ function M.anchor_to_line(headings, anchor, total_lines)
   return math.min(last, first + math.floor(fraction * (last - first + 1) + 1e-9))
 end
 
---- Pattern for the first words of `text`: every run of letters and digits
---- in order, with anything but letters and digits between them. That lets
---- markup, whitespace, line wraps and the target half of a link sit between
---- the words the page shows. The page's smart quotes and dashes (U+2010 to
---- U+2027) count as separators, not as letters.
+--- Pattern for the first words of `text`, in order, with anything but
+--- letters and digits between them. That lets markup, whitespace, line
+--- wraps and the target half of a link sit between the words the page shows.
+--- `text` comes from blank_symbols or split_symbols, which decide whether
+--- its symbols count.
 local function words_pattern(text)
-  text = text:gsub("\226\128[\144-\167]", " ")
   local tokens = {}
   for line in vim.gsplit(text, "\n", { plain = true }) do
     for token in line:gmatch("[%w\128-\255]+") do
@@ -261,30 +320,9 @@ local function words_pattern(text)
   return [[\v\c]] .. boundary .. table.concat(tokens, separator)
 end
 
---- Where the text the page selected sits in its section: the match nearest
---- the anchor's own line.
----@param lines string[]
----@param headings integer[]
----@param anchor { index: integer, fraction: number }
----@param text string
----@return integer|nil line 1-based
----@return integer|nil col 0-based byte column
-function M.find_in_section(lines, headings, anchor, text)
-  local pattern = words_pattern(text)
-  if not pattern then
-    return nil
-  end
-  local first, last = section(headings, anchor.index, #lines)
-  -- Lines joined by a space keep byte offsets and let a match cross a wrap.
-  local starts, parts, offset = {}, {}, 0
-  for i = first, last do
-    starts[#starts + 1] = offset
-    parts[#parts + 1] = lines[i]
-    offset = offset + #lines[i] + 1
-  end
-  local haystack = table.concat(parts, " ")
+--- Byte offset of the match nearest `target`.
+local function nearest(haystack, pattern, target)
   local regex = vim.regex(pattern)
-  local target = starts[M.anchor_to_line(headings, anchor, #lines) - first + 1]
   local best, best_distance
   local pos = 0
   while pos <= #haystack do
@@ -298,6 +336,39 @@ function M.find_in_section(lines, headings, anchor, text)
       best, best_distance = start, distance
     end
     pos = pos + math.max(e, s + 1)
+  end
+  return best
+end
+
+--- Where the text the page selected sits in its section: the match nearest
+--- the anchor's own line.
+---@param lines string[]
+---@param headings integer[]
+---@param anchor { index: integer, fraction: number }
+---@param text string
+---@return integer|nil line 1-based
+---@return integer|nil col 0-based byte column
+function M.find_in_section(lines, headings, anchor, text)
+  local exact, by_words = words_pattern(split_symbols(text)), words_pattern(blank_symbols(text))
+  if not exact then
+    return nil
+  end
+  local first, last = section(headings, anchor.index, #lines)
+  -- Lines joined by a space keep byte offsets and let a match cross a wrap.
+  local starts, parts, offset = {}, {}, 0
+  for i = first, last do
+    starts[#starts + 1] = offset
+    parts[#parts + 1] = lines[i]
+    offset = offset + #lines[i] + 1
+  end
+  local haystack = table.concat(parts, " ")
+  local target = starts[M.anchor_to_line(headings, anchor, #lines) - first + 1]
+  -- With its symbols first: words alone make "µs" a mere "s".
+  local best = nearest(haystack, exact, target)
+  if not best and by_words then
+    -- Vim takes some symbols, such as µ, for letters: a word after one would
+    -- not start there.
+    best = nearest(blank_symbols(haystack), by_words, target)
   end
   if not best then
     return nil
@@ -314,9 +385,9 @@ local image_ext = { png = true, jpg = true, jpeg = true, gif = true, svg = true,
 
 --- The words the page shows for one org line, from byte `col` (0-based) on:
 --- links show their description (an image link shows none), list bullets,
---- numbers and checkboxes are drawn, not written. Letters and digits only,
---- split as words_pattern splits.
+--- numbers and checkboxes are drawn, not written.
 local function shown_words(line, col)
+  line = blank_symbols(line)
   -- A cursor on a link's hidden target stands at the link.
   for s, e in line:gmatch("()%[%[.-%]%]()") do
     if col >= s - 1 and col < e - 1 then
@@ -334,8 +405,7 @@ local function shown_words(line, col)
     end)
     s = s:gsub("%[fn:[^%]]*%]", "")
     s = s:gsub("^%s*[-+]%s+", ""):gsub("^%s+%*%s+", ""):gsub("^%s*%d+[.)]%s+", "")
-    s = s:gsub("^%[[ xX-]%]%s+", "")
-    return s:gsub("\226\128[\144-\167]", " ")
+    return (s:gsub("^%[[ xX-]%]%s+", ""))
   end
   local skip = 0
   for _ in clean(line:sub(1, col)):gmatch("[%w\128-\255]+") do
