@@ -3,22 +3,29 @@ local page = require("org-preview.page")
 
 local T = MiniTest.new_set()
 
+--- Source of a client file.
+local function client(name)
+  return table.concat(vim.fn.readfile("assets/client/" .. name), "\n")
+end
+
 T["build wraps fragment with css links and reload client"] = function()
   local html = page.build({ title = "a<b", css = { "x.css", "y.css" }, fragment = "<p>hi</p>" })
   eq(html:find("<title>a&lt;b</title>", 1, true) ~= nil, true)
   eq(html:find('<link rel="stylesheet" href="x.css">', 1, true) ~= nil, true)
   eq(html:find('<link rel="stylesheet" href="y.css">', 1, true) ~= nil, true)
   eq(html:find("<p>hi</p>", 1, true) ~= nil, true)
-  eq(html:find("new EventSource('/events')", 1, true) ~= nil, true)
+  eq(html:find('<script type="module" src="/client/main.js"></script>', 1, true) ~= nil, true)
 end
 
 T["build puts the fragment in main and patches it with morphdom"] = function()
   local html = page.build({ title = "t", css = {}, fragment = "<p>hi</p>" })
   eq(html:find('<main id="org-preview-root">\n<p>hi</p>\n</main>', 1, true) ~= nil, true)
   eq(html:find('<script src="/vendor/morphdom.min.js"></script>', 1, true) ~= nil, true)
-  eq(html:find("innerHTML", 1, true), nil)
+  for _, file in ipairs(vim.fn.glob("assets/client/*.js", true, true)) do
+    eq(client(vim.fs.basename(file)):find("innerHTML", 1, true), nil)
+  end
   -- The client must sit outside <main>, or a patch would remove it.
-  eq(html:find("</main>", 1, true) < html:find("EventSource", 1, true), true)
+  eq(html:find("</main>", 1, true) < html:find("/client/main.js", 1, true), true)
 end
 
 T["build links the plugin stylesheets before the configured ones"] = function()
@@ -75,34 +82,34 @@ T["build hands the default theme to the theme picker"] = function()
 end
 
 T["client switches the mermaid style on a mermaid event"] = function()
-  local html = page.build({ title = "t", css = {}, fragment = "", mermaid_style = "modern" })
-  eq(html:find("es.addEventListener('mermaid'", 1, true) ~= nil, true)
+  local js = client("diagrams.js")
+  eq(js:find("es.addEventListener('mermaid'", 1, true) ~= nil, true)
   -- The style only sets the theme, never the security level.
-  eq(html:find("theme: JSON.parse(mermaidStyle)[pageScheme]", 1, true) ~= nil, true)
-  eq(html:find("securityLevel: 'strict'", 1, true) ~= nil, true)
+  eq(js:find("theme: JSON.parse(mermaidStyle)[pageScheme]", 1, true) ~= nil, true)
+  eq(js:find("securityLevel: 'strict'", 1, true) ~= nil, true)
 end
 
 T["client draws diagrams, not their copies on a code tab"] = function()
-  local html = page.build({ title = "t", css = {}, fragment = "" })
-  local _, defined = html:find("const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';", 1, true)
+  local js = client("diagrams.js")
+  local _, defined = js:find("const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';", 1, true)
   eq(defined ~= nil, true)
-  eq(html:find("{ selector: DIAGRAM, render: renderDiagram }", 1, true) ~= nil, true)
+  eq(client("main.js"):find("{ selector: DIAGRAM, render: renderDiagram }", 1, true) ~= nil, true)
   -- Rendering, the style switch and the overlay's numbering all go by DIAGRAM.
-  eq(html:find("pre.mermaid", defined, true), nil)
+  eq(js:find("pre.mermaid", defined, true), nil)
+  eq(client("main.js"):find("pre.mermaid", 1, true), nil)
 end
 
 T["client switches a block's tab and wrapping, and keeps them across updates"] = function()
-  local html = page.build({ title = "t", css = {}, fragment = "" })
-  eq(html:find("e.target.closest('.org-preview-tabbar button')", 1, true) ~= nil, true)
+  local js = client("main.js")
+  eq(js:find("e.target.closest('.org-preview-tabbar button')", 1, true) ~= nil, true)
   -- The backend always emits the defaults; the reader's choice stays.
-  eq(html:find("Object.assign(to.dataset, { tab: from.dataset.tab, wrap: from.dataset.wrap });", 1, true) ~= nil, true)
+  eq(js:find("Object.assign(to.dataset, { tab: from.dataset.tab, wrap: from.dataset.wrap });", 1, true) ~= nil, true)
 end
 
 T["client reveals headings of the document, not of a previewed snippet"] = function()
-  local html = page.build({ title = "t", css = {}, fragment = "" })
-  local reveal = html:find("es.addEventListener('reveal'", 1, true)
-  local loop =
-    html:find("main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6):not(.org-preview-preview *)')", reveal, true)
+  local js = client("links.js")
+  local reveal = js:find("es.addEventListener('reveal'", 1, true)
+  local loop = js:find("main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6):not(.org-preview-preview *)')", reveal, true)
   eq(loop ~= nil, true)
 end
 
@@ -164,12 +171,12 @@ T["fragment leaves a defused heading's id to the heading, not its TOC entry"] = 
 end
 
 T["build sends org link clicks to Neovim and maps history to the jumplist"] = function()
-  local html = page.build({ title = "t", css = {}, fragment = "" })
-  eq(html:find("closest('a[data-org-link]')", 1, true) ~= nil, true)
-  eq(html:find("post('open', { target: a.dataset.orgLink })", 1, true) ~= nil, true)
-  eq(html:find("history.pushState(", 1, true) ~= nil, true)
-  eq(html:find("post('jump', { delta })", 1, true) ~= nil, true)
-  eq(html:find("es.addEventListener('reveal'", 1, true) ~= nil, true)
+  local js = client("links.js")
+  eq(js:find("closest('a[data-org-link]')", 1, true) ~= nil, true)
+  eq(js:find("post('open', { target: a.dataset.orgLink })", 1, true) ~= nil, true)
+  eq(js:find("history.pushState(", 1, true) ~= nil, true)
+  eq(js:find("post('jump', { delta })", 1, true) ~= nil, true)
+  eq(js:find("es.addEventListener('reveal'", 1, true) ~= nil, true)
 end
 
 T["build places Neovim's cursor on a sync event, outside main"] = function()
@@ -178,9 +185,10 @@ T["build places Neovim's cursor on a sync event, outside main"] = function()
   eq(marker ~= nil, true)
   -- morphdom patches only <main>; an update must not remove the marker.
   eq(html:find("</main>", 1, true) < marker, true)
-  eq(html:find("es.addEventListener('sync'", 1, true) ~= nil, true)
+  local js = client("sync.js")
+  eq(js:find("es.addEventListener('sync'", 1, true) ~= nil, true)
   -- Lets the scroll listener tell its own scrolls from the reader's.
-  eq(html:find("scrollCausedBySync", 1, true) ~= nil, true)
+  eq(js:find("scrollCausedBySync", 1, true) ~= nil, true)
 end
 
 return T

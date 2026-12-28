@@ -124,7 +124,7 @@ flowchart TB
 | =plugin/org-preview.lua=  | Defines the commands and loads the rest only when one is used       |
 | =init.lua=                | Holds the options and all preview state, connects the other modules |
 | =backends.lua=            | Runs the backend and finds the line it fails on                     |
-| =page.lua=                | Builds the page and contains the browser client                     |
+| =page.lua=                | Builds the page around the fragment                                 |
 | =server.lua=              | Speaks HTTP and SSE, checks every request                           |
 | =asset.lua=               | Rewrites image links and serves the linked images                   |
 | =links.lua=               | Decides which link targets are allowed and searches in a file       |
@@ -176,8 +176,22 @@ this way. Messages that only make sense once are left out, see
 
 * Browser client
 
-The client is one inline script in =page.lua=. It receives updates over SSE
-and sends what the reader does as =POST= requests.
+The client receives updates over SSE and sends what the reader does as =POST=
+requests. It consists of ES modules in =assets/client/=, which the browser
+loads as they are, without a build step:
+
+| File          | Responsibility                                                   |
+|---------------+------------------------------------------------------------------|
+| =main.js=     | Starts the client, applies live updates, runs tabs and contents  |
+| =server.js=   | Holds the connection to Neovim                                   |
+| =diagrams.js= | Draws Mermaid and d2, runs the board bar and the fullscreen view |
+| =boards.js=   | Knows the board tree of a d2 diagram and where a move leads      |
+| =links.js=    | Follows Org links and maps the history to Neovim's jumplist      |
+| =sync.js=     | Keeps cursor, scrolling and selection in step with Neovim        |
+| =words.js=    | Defines what a word is and how headings compare                  |
+
+=boards.js= and =words.js= touch no page. Node runs their tests in
+=tests/client/=, as part of =just test=.
 
 ** Live updates
 :PROPERTIES:
@@ -404,9 +418,8 @@ who can reach the port can read the preview.
 ** What the document may do
 
 - *It runs no scripts.* Raw HTML reaches the page as it is, but the page's
-  Content-Security-Policy only allows the plugin's own script files and the
-  one inline client, identified by its hash. A second inline script or an
-  =onclick= in generated HTML would be blocked too.
+  Content-Security-Policy only allows the plugin's own script files. An inline
+  script or an =onclick= in generated HTML would be blocked too.
 - *It shows only the images it links.* =/asset= serves exactly the images in
   the published render, wherever they are on disk. Any other path gets a 403,
   whether the file exists or not. The document can thus point at any image,
@@ -603,6 +616,7 @@ The cost is a larger repository.
 | =GET /=                               | The page with the current content       | =page.lua=   |
 | =GET /events=                         | The SSE stream                          | =server.lua= |
 | =GET /vendor/…=, =GET /style/…=       | Scripts, fonts and stylesheets          | =init.lua=   |
+| =GET /client/…=                       | The browser client, never from a cache  | =init.lua=   |
 | =GET /asset?p=…=                      | An image the document links             | =asset.lua=  |
 | =GET /d2/<hash>/<scheme>/boards.json= | The boards of a diagram; starts the run | =d2.lua=     |
 | =GET /d2/<hash>/<scheme>/<board>.svg= | One board                               | =d2.lua=     |

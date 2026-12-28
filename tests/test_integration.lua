@@ -34,16 +34,17 @@ end
 
 T["the page only runs its own scripts"] = function()
   child.cmd("OrgPreview")
-  local head, body
-  vim.wait(3000, function()
-    head = H.get(URL, { "-D", "-", "-o", "/dev/null" })
-    body = H.get(URL)
-    return body:find("First heading", 1, true) ~= nil
-  end)
+  local head = H.get(URL, { "-D", "-", "-o", "/dev/null" })
   local csp = head:match("Content%-Security%-Policy: ([^\r\n]*)")
-  local inline = body:match("<script>(.-)</script>")
-  local digest = vim.system({ "sh", "-c", "openssl dgst -sha256 -binary | base64" }, { stdin = inline }):wait().stdout
-  eq(csp, ("script-src 'self' 'sha256-%s'; object-src 'none'; base-uri 'none'"):format(vim.trim(digest)))
+  eq(csp, "script-src 'self'; object-src 'none'; base-uri 'none'")
+end
+
+T["the client is served as javascript and never from an old cache"] = function()
+  child.cmd("OrgPreview")
+  local body, code = H.get(URL .. "client/main.js", { "-D", "-" })
+  eq(code, 200)
+  eq(body:find("Content-Type: text/javascript\n", 1, true) ~= nil, true)
+  eq(body:find("Cache-Control: no-cache\n", 1, true) ~= nil, true)
 end
 
 T["user commands exist"] = function()
@@ -105,12 +106,13 @@ T["static routes serve nothing outside their directory"] = function()
     "vendor/../probe-outside.js",
     "vendor/fonts/../../probe-outside.js",
     "style/../probe-outside.js",
+    "client/../probe-outside.js",
   }) do
     local _, code = H.get(URL .. path, { "--path-as-is" })
     codes[#codes + 1] = code
   end
   vim.fn.delete(outside)
-  eq(codes, { 404, 404, 404 })
+  eq(codes, { 404, 404, 404, 404 })
   local _, code
   _, code = H.get(URL .. "vendor/missing.js")
   eq(code, 404)

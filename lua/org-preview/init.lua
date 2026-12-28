@@ -352,6 +352,12 @@ local function handle(path)
   if dir == "vendor" or dir == "style" then
     return static(dir, name)
   end
+  if dir == "client" then
+    -- Lua and client change together, so a plugin update must not meet a
+    -- cached client.
+    local body, ctype = static(dir, name)
+    return body, ctype, nil, { ["Cache-Control"] = "no-cache" }
+  end
   local hash, scheme, rest = path:match("^/d2/(%x+)/(%l+)/(.+)$")
   if hash and #hash == 40 and (scheme == "light" or scheme == "dark") then
     if rest == "boards.json" then
