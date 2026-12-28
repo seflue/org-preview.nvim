@@ -144,8 +144,10 @@ M.builtin = {
 local max_defused = 10
 
 --- Run the backend command once. done(stdout) on success, done(nil, err,
---- stderr) on failure; stderr is nil when the command could not start.
-local function exec(backend, lines, cwd, done)
+--- stderr) on failure; stderr is nil when the command could not start. task
+--- is the run it belongs to, { cwd, proc, cancelled }: once cancelled, done
+--- is not called.
+local function exec(backend, lines, task, done)
   if backend.prelude then
     lines = vim.list_extend(vim.list_slice(backend.prelude), lines)
   end
@@ -153,11 +155,15 @@ local function exec(backend, lines, cwd, done)
   local env = vim.tbl_extend("keep", { ORG_PREVIEW_D2_REVISION = tostring(d2.revision) }, backend.env or {})
   -- vim.system raises on spawn failure (e.g. ENOENT); report it like any
   -- other backend error instead of unwinding into the caller.
-  local ok, err = pcall(
+  local ok, proc = pcall(
     vim.system,
     backend.cmd,
-    { stdin = input, text = true, cwd = cwd, env = env },
+    { stdin = input, text = true, cwd = task.cwd, env = env },
     vim.schedule_wrap(function(r)
+      if task.cancelled then
+        return
+      end
+      task.proc = nil
       if r.code ~= 0 then
         return done(nil, ("%s exited %d: %s"):format(backend.cmd[1], r.code, r.stderr or ""), r.stderr or "")
       end
@@ -165,8 +171,9 @@ local function exec(backend, lines, cwd, done)
     end)
   )
   if not ok then
-    done(nil, ("cannot run %s: %s"):format(backend.cmd[1], tostring(err)))
+    return done(nil, ("cannot run %s: %s"):format(backend.cmd[1], tostring(proc)))
   end
+  task.proc = proc
 end
 
 --- What a backend's stderr says went wrong: { message, at }. Pandoc's
@@ -193,14 +200,14 @@ end
 --- Find the line a failing input breaks on: the last line of its shortest
 --- failing prefix. hi_reason is the reason the whole input failed with.
 --- done(line, reason), or nothing once alive() turns false.
-local function locate(backend, lines, cwd, alive, hi_reason, done)
+local function locate(backend, lines, task, alive, hi_reason, done)
   local lo, hi = 1, #lines
   local function step()
     if lo >= hi then
       return done(hi, hi_reason)
     end
     local mid = math.floor((lo + hi) / 2)
-    exec(backend, vim.list_slice(lines, 1, mid), cwd, function(html, _, stderr)
+    exec(backend, vim.list_slice(lines, 1, mid), task, function(html, _, stderr)
       if not alive() then
         return
       end
@@ -227,14 +234,28 @@ end
 --- column on that line; it comes with the html of the repaired
 --- render, or with the error when the run gives up. alive() is checked
 --- between the commands of the search; once false, cb is not called.
+---
+--- Returns a function that cancels the run: it ends the command and cb is not
+--- called. pandoc never finishes on some lines, so a run nobody waits for
+--- must not go on. A render function cannot be cancelled.
 ---@param backend table
 ---@param lines string[]
 ---@param cb fun(html: string|nil, err: string|nil, problems: { line: integer, message: string, column: integer|nil }[]|nil)
 ---@param cwd string|nil
 ---@param alive (fun(): boolean)|nil
+---@return fun() cancel
 function M.run(backend, lines, cb, cwd, alive)
+  local task = { cwd = cwd }
+  local function cancel()
+    task.cancelled = true
+    if task.proc then
+      task.proc:kill("sigterm")
+      task.proc = nil
+    end
+  end
   if backend.render then
-    return backend.render(lines, cb)
+    backend.render(lines, cb)
+    return cancel
   end
   alive = alive or function()
     return true
@@ -247,12 +268,12 @@ function M.run(backend, lines, cb, cwd, alive)
   -- not, a later step such as the filter fails, which only cmd shows.
   local function search(input, why, done)
     if not backend.read then
-      return locate(backend, input, cwd, alive, why, done)
+      return locate(backend, input, task, alive, why, done)
     end
     local reader = vim.tbl_extend("force", backend, { cmd = backend.read })
-    exec(reader, input, cwd, function(ok)
+    exec(reader, input, task, function(ok)
       if alive() then
-        locate(ok and backend or reader, input, cwd, alive, why, done)
+        locate(ok and backend or reader, input, task, alive, why, done)
       end
     end)
   end
@@ -275,7 +296,7 @@ function M.run(backend, lines, cb, cwd, alive)
     attempt(input)
   end
   function attempt(input)
-    exec(backend, input, cwd, function(html, err, stderr)
+    exec(backend, input, task, function(html, err, stderr)
       if html then
         return cb(html, nil, found())
       end
@@ -288,7 +309,7 @@ function M.run(backend, lines, cb, cwd, alive)
         end
         -- The search proves line 1 only when the empty document renders:
         -- a missing template or filter fails without any line.
-        exec(backend, {}, cwd, function(empty)
+        exec(backend, {}, task, function(empty)
           if not alive() then
             return
           end
@@ -301,6 +322,7 @@ function M.run(backend, lines, cb, cwd, alive)
     end)
   end
   attempt(vim.list_slice(lines))
+  return cancel
 end
 
 --- Resolve opts.backend (builtin name or backend table). Errors on an

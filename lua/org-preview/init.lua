@@ -39,6 +39,7 @@ local state = {
   -- may already be a file that is not rendered yet or cannot be.
   published = nil,
   generation = 0,
+  cancel_render = nil, -- ends the newest render, which may still run
   last_report = nil, -- the error or problems last notified, so each is notified once
   timer = nil,
   augroup = nil,
@@ -271,7 +272,10 @@ local function render()
   local function current()
     return generation == state.generation and server.running()
   end
-  backends.run(state.backend, lines, function(html, err, problems)
+  if state.cancel_render then
+    state.cancel_render()
+  end
+  state.cancel_render = backends.run(state.backend, lines, function(html, err, problems)
     if not current() then
       return
     end
@@ -897,6 +901,10 @@ function M.stop()
   end
   server.stop()
   d2.stop()
+  if state.cancel_render then
+    state.cancel_render()
+    state.cancel_render = nil
+  end
   state.buf = nil
   state.backend = nil
   state.fragment = ""

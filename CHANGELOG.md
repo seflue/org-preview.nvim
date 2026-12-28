@@ -28,6 +28,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- pandoc processes no longer pile up when pandoc hangs on a line, for example
+  on a table cell with `\{x\}`.
 - The title of the browser tab changes when the preview switches to another
   file.
 - A D2 diagram stays on the board you selected when you add its first

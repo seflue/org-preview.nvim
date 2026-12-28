@@ -123,10 +123,62 @@ T["a render gives up after defusing ten lines"] = function()
   eq(#got[3], 10)
 end
 
+T["an edit and a stop end a render that hangs"] = function()
+  local log = vim.fn.tempname()
+  local function running()
+    local pids = vim.fn.filereadable(log) == 1 and vim.fn.readfile(log) or {}
+    return #pids, #vim.tbl_filter(function(pid)
+      return vim.uv.kill(tonumber(pid), 0) == 0
+    end, pids)
+  end
+  local function settles(started, alive)
+    return vim.wait(3000, function()
+      return vim.deep_equal({ running() }, { started, alive })
+    end)
+  end
+  child.lua(([[
+    require('org-preview').setup({ open = false, port = %d, debounce_ms = 20, sync = false,
+      backend = { cmd = { 'sh', '-c', 'echo $$ >>"$1"; exec sleep 30', 'sh', %q } } })
+    vim.bo.filetype = 'org'
+    require('org-preview').start()
+  ]]):format(PORT, log))
+  eq(settles(1, 1), true)
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "one" })
+  child.cmd("doautocmd TextChanged")
+  eq(settles(2, 1), true)
+  child.lua("require('org-preview').stop()")
+  eq(settles(2, 0), true)
+end
+
 T["a render that succeeds reports no problems"] = function()
   local got = run(strict, { "fine" })
   eq(got[1], "fine")
   eq(got[3], nil)
+end
+
+T["cancel ends the running command and reports nothing"] = function()
+  local pidfile = vim.fn.tempname()
+  local called = false
+  local cancel = backends.run(
+    { cmd = { "sh", "-c", 'echo $$ >"$1"; exec sleep 30', "sh", pidfile } },
+    { "x" },
+    function()
+      called = true
+    end
+  )
+  local pid
+  vim.wait(2000, function()
+    pid = vim.fn.filereadable(pidfile) == 1 and tonumber(vim.fn.readfile(pidfile)[1])
+    return pid ~= nil and pid ~= false
+  end)
+  eq(vim.uv.kill(pid, 0), 0)
+  cancel()
+  local gone = vim.wait(2000, function()
+    return vim.uv.kill(pid, 0) ~= 0
+  end)
+  eq({ gone, called }, { true, false })
+  -- Once more, with nothing left to end.
+  cancel()
 end
 
 T["a cancelled search reports nothing"] = function()
