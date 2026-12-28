@@ -28,20 +28,36 @@ const placeMarker = box => {
 };
 // The text moves under the marker without a word from Neovim: the sidebar or
 // the theme changes, the window gets narrower, a late diagram arrives. The
-// marker goes along, the page does not scroll.
+// marker goes along. When the whole page is laid out anew (hold), a marker in
+// view also keeps its height in the window; otherwise the page does not
+// scroll, so a diagram stays under the mouse that switches its board.
 let markerDue = false;
-const followLayout = () => {
-  if (markerDue || !markedBox || !syncOn) return;
+let holdDue = false;
+// The marker's height in the window, 0 to 1 in view, as Neovim or the reader
+// last left it. A scroll the layout causes does not count.
+let markedRatio = null;
+const noteRatio = () => { markedRatio = (parseFloat(cursorMarker.style.top) - scrollY) / innerHeight; };
+const followLayout = hold => {
+  if (!markedBox || !syncOn) return;
+  holdDue ||= hold;
+  if (markerDue) return;
   markerDue = true;
   requestAnimationFrame(() => {
-    markerDue = false;
-    if (syncOn) placeMarker(markedBox());
+    const held = holdDue && markedRatio >= 0 && markedRatio <= 1;
+    markerDue = holdDue = false;
+    if (!syncOn) return;
+    const box = markedBox();
+    placeMarker(box);
+    if (held) scrollPage(middle(box) - markedRatio * innerHeight);
   });
 };
-addEventListener('resize', followLayout);
-new ResizeObserver(followLayout).observe(main);
-// The sidebar can shift <main> without a change of its size.
-new MutationObserver(followLayout).observe(document.body, { attributes: true });
+addEventListener('resize', () => followLayout(true));
+new ResizeObserver(() => followLayout(false)).observe(main);
+// The sidebar (on <body>) can shift <main> without a change of its size; the
+// theme is on <html>.
+for (const el of [document.body, document.documentElement]) {
+  new MutationObserver(() => followLayout(true)).observe(el, { attributes: true });
+}
 es.addEventListener('sync', e => {
   const s = JSON.parse(e.data);
   syncOn = s.on;
@@ -52,6 +68,7 @@ es.addEventListener('sync', e => {
   // scroll: false while the page leads (see init.lua): only the marker moves.
   if (s.scroll !== false) scrollPage(middle(box) - s.ratio * innerHeight);
   placeMarker(box);
+  noteRatio();
 });
 // A click on the page led somewhere, also with sync off: to a view the page
 // had before (Back, Forward), or to a place, shown in the upper quarter.
@@ -76,6 +93,7 @@ addEventListener('pointercancel', () => { pointerHeld = false; });
 const readerScrolled = () => pointerHeld || performance.now() - lastInput < 500;
 let scrollTimer = null;
 addEventListener('scroll', () => {
+  if (markedBox && !markerDue && (scrollCausedBySync() || readerScrolled())) noteRatio();
   if (!syncOn || scrollCausedBySync() || !readerScrolled() || scrollTimer) return;
   scrollTimer = setTimeout(() => {
     scrollTimer = null;
@@ -99,5 +117,6 @@ document.addEventListener('mouseup', e => {
   // An update can remove the text; then the anchor is what is left.
   markedBox = () => range.getClientRects().length ? rangeBox(range) : cursorBox(anchor);
   placeMarker(markedBox());
+  noteRatio();
   post('select', { ...anchor, text: sel.toString().slice(0, 500) }).catch(() => {});
 });
