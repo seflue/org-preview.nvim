@@ -349,15 +349,17 @@
 
   This has limits:
 
-  - In Markdown, the page only follows by heading and estimate. Headings
-    inside quotes and lists throw the count off.
+  - In Markdown, the page only follows by heading and estimate. Underlined
+    headings inside quotes and lists throw the count off, and so do headings
+    in raw HTML.
   - If the page has not caught up with an edit yet, a selection can land a
     little off.
   - =#+SELECT_TAGS:= is not supported.
 
   In Org files the count skips what pandoc skips: =COMMENT= headings and
   those tagged =noexport=, or the tags in =#+EXCLUDE_TAGS:= if you set it.
-  It respects =#+OPTIONS: H:n=, and =:ARCHIVE:= headings count.
+  Headings below level 3 become list items, unless =#+OPTIONS: H:n= allows
+  more. An =:ARCHIVE:= heading counts, but not what is below it.
 
 * Security
 

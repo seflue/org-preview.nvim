@@ -8,19 +8,20 @@
 import { headingText, longestRun, wordsIn } from './words.js';
 
 const main = document.getElementById('org-preview-root');
-// The document's headings, as sync.lua counts them. Every heading pandoc
+// The document's headings, as outline.lua counts them. Every heading pandoc
 // writes has an id; one of a previewed snippet and a raw <h2> in an export
 // block have none.
 const headings = () => [...main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6)[id]')];
-// The heading with this text, priority cookies, tags and emphasis markers
-// left out on both sides.
-export const headingNamed = text => {
+// The nth heading with this text (from 1), priority cookies, tags and
+// emphasis markers left out on both sides; the first when there are fewer.
+export const headingNamed = (text, nth) => {
   const want = headingText(text);
-  return headings().find(h => {
+  const named = headings().filter(h => {
     const copy = h.cloneNode(true);
     for (const n of copy.querySelectorAll('.priority, .tag')) n.remove();
     return headingText(copy.textContent) === want;
   });
+  return named[nth - 1] ?? named[0];
 };
 // Document y of the top of each section (0 = before the first heading) and
 // of the end of the last one.

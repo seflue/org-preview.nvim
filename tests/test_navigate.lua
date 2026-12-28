@@ -160,8 +160,8 @@ T["the preview is asked to show the heading a link led to"] = function()
   open("file:sub/b.org::*Second")
   proc:wait()
   local stream = out.stdout or ""
-  local reveal = stream:find('event: reveal\ndata: {"heading":"Second"}', 1, true)
-  eq(reveal ~= nil, true)
+  local reveal, _, data = stream:find("event: reveal\ndata: ([^\n]*)")
+  eq(vim.json.decode(data), { heading = "Second", nth = 1 })
   -- After the new content, or the page would look for it in the old one.
   local content = select(2, stream:find('data: "[^\n]*First', 1))
   eq(content ~= nil and content < reveal, true)

@@ -129,6 +129,7 @@ flowchart TB
 | =asset.lua=               | Rewrites image links and serves the linked images                   |
 | =links.lua=               | Decides which link targets are allowed and searches in a file       |
 | =orgmode.lua=             | Asks nvim-orgmode where an =id:= is                                 |
+| =outline.lua=             | Reads which headings a file has and which the page shows            |
 | =sync.lua=                | Translates between buffer lines and places on the page              |
 | =d2.lua=                  | Runs d2 and keeps its results in a cache                            |
 | =health.lua=              | Answers =:checkhealth=                                              |
@@ -368,7 +369,7 @@ From Neovim to the page, words are only sent for Org. Markdown relies on the
 anchor.
 
 Both sides must count the same headings. pandoc leaves some out, for example
-those tagged =noexport=, so =sync.exported_headings()= repeats pandoc's rules.
+those tagged =noexport=, so =outline.shown()= repeats pandoc's rules.
 *If the two disagree, every position after that heading is wrong.* A change to
 what the preview shows has to change this function too.
 
@@ -530,7 +531,7 @@ line it came from. A heading number and a fraction work for any document, but
 large headings, images and wrapped paragraphs shift them. The words at the
 place correct that.
 
-The cost is a copy of pandoc's export rules in =sync.lua=, which can fall
+The cost is a copy of pandoc's export rules in =outline.lua=, which can fall
 behind a new pandoc version.
 
 ** The page leads while the reader scrolls

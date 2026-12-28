@@ -3,6 +3,7 @@ local backends = require("org-preview.backends")
 local d2 = require("org-preview.d2")
 local links = require("org-preview.links")
 local orgmode = require("org-preview.orgmode")
+local outline = require("org-preview.outline")
 local page = require("org-preview.page")
 local server = require("org-preview.server")
 local sync = require("org-preview.sync")
@@ -52,8 +53,8 @@ local state = {
   page_lead = 0, -- vim.uv.now() until which the page leads: only forced pushes go out
   lead_timer = nil, -- fires once the view rests after the page led
   recent_win = nil, -- window that last showed the previewed buffer in use
-  headings = nil, -- { buf, tick, list }: exported headings of the previewed buffer
-  reveal = nil, -- { buf, heading? }: scrolled to once that buffer is rendered next
+  headings = nil, -- { buf, tick, list }: heading_lines of the previewed buffer
+  reveal = nil, -- { buf, heading?, nth }: scrolled to once that buffer is rendered next
 }
 
 local function mermaid_style()
@@ -98,13 +99,17 @@ local function view_top(win)
   end)
 end
 
--- Exported headings are only recomputed once the buffer has changed.
-local function exported_headings(buf)
+-- Lines of the headings the page shows, only recomputed once the buffer has
+-- changed.
+local function heading_lines(buf)
   local tick = vim.api.nvim_buf_get_changedtick(buf)
   local cached = state.headings
   if not (cached and cached.buf == buf and cached.tick == tick) then
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-    cached = { buf = buf, tick = tick, list = sync.exported_headings(lines, vim.bo[buf].filetype) }
+    cached = { buf = buf, tick = tick, list = {} }
+    for i, h in ipairs(outline.shown(lines, vim.bo[buf].filetype)) do
+      cached.list[i] = h.line
+    end
     state.headings = cached
   end
   return cached.list
@@ -155,7 +160,7 @@ local function push_sync(force, win, marker_only)
       end
       state.sync_quiet = nil
     end
-    local headings = exported_headings(state.buf)
+    local headings = heading_lines(state.buf)
     local anchor = sync.line_to_anchor(headings, line, vim.api.nvim_buf_line_count(state.buf))
     local winline = vim.api.nvim_win_call(win, vim.fn.winline)
     payload = {
@@ -295,7 +300,8 @@ local function render()
     -- After the content, so the page finds the heading in it. Not
     -- replayed: a page loaded later starts at the top.
     if state.reveal and state.reveal.buf == buf then
-      server.push({ heading = state.reveal.heading or vim.NIL }, "reveal", { replay = false })
+      local reveal = { heading = state.reveal.heading or vim.NIL, nth = state.reveal.nth }
+      server.push(reveal, "reveal", { replay = false })
       state.reveal = nil
     end
     -- New content shifts what the cursor's anchor points at.
@@ -554,16 +560,19 @@ local function open_link(msg)
     end
   end
   line = math.max(1, math.min(line or 1, #lines))
-  -- The page scrolls to the heading the target lies under, or to the top.
-  local heading
-  for i = line, 1, -1 do
-    heading = links.heading_title(lines[i], ft)
-    if heading then
-      break
-    end
+  -- The page scrolls to the heading the target lies under, or to the top. A
+  -- target the page leaves out has it show the last heading before.
+  local shown = outline.shown(lines, ft)
+  local index = outline.index_at(shown, line)
+  local heading = shown[index] and shown[index].title
+  -- Its number among those of the same name, which stays right where Neovim
+  -- and the page count the document's headings differently.
+  local nth = 0
+  for i = 1, index do
+    nth = nth + (shown[i].title == heading and 1 or 0)
   end
   -- Set before the switch: following the new buffer renders it right away.
-  state.reveal = { buf = buf, heading = heading }
+  state.reveal = { buf = buf, heading = heading, nth = nth }
   local same = buf == state.buf
   local win = preview_window()
   local ok, set_err = show_buffer(win, buf)
@@ -648,7 +657,7 @@ local function scroll(msg)
   end
   state.page_lead = vim.uv.now() + page_lead_ms
   local count = vim.api.nvim_buf_line_count(state.buf)
-  local headings = exported_headings(state.buf)
+  local headings = heading_lines(state.buf)
   local target, col
   if msg.heading == true and headings[anchor.index] then
     target = headings[anchor.index]
@@ -723,7 +732,7 @@ local function select_text(msg)
     return
   end
   local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-  local headings = exported_headings(state.buf)
+  local headings = heading_lines(state.buf)
   local line, col = sync.find_in_section(lines, headings, anchor, msg.text)
   if not line then
     line, col = sync.anchor_to_line(headings, anchor, #lines), 0

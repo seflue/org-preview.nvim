@@ -86,22 +86,35 @@ T["find"]["finds markdown headings in markdown files"] = function()
   eq(links.find(md, "*Setup steps"), nil)
 end
 
+T["find"]["leaves out headings and ids inside blocks"] = function()
+  local text = {
+    "* A",
+    "#+begin_src org",
+    "* Setup",
+    ":PROPERTIES:",
+    ":CUSTOM_ID: setup",
+    ":END:",
+    "#+end_src",
+    "* Setup",
+    ":PROPERTIES:",
+    ":CUSTOM_ID: setup",
+    ":END:",
+  }
+  eq(links.find(text, "*Setup"), 8)
+  eq(links.find(text, "#setup"), 8)
+  eq(links.find({ "```sh", "# Setup", "```", "", "Setup", "=====" }, "*Setup", "markdown"), 5)
+end
+
+T["find"]["finds a heading the page leaves out"] = function()
+  eq(links.find({ "* A", "* B :noexport:", "** Inner" }, "*Inner"), 3)
+end
+
 T["find"]["reports what it cannot find"] = function()
   local line, err = links.find(doc, "*Nowhere")
   eq(line, nil)
   eq(type(err), "string")
   eq(links.find(doc, "#nope"), nil)
   eq(links.find(doc, "absent text"), nil)
-end
-
-T["heading_title"] = function()
-  eq(links.heading_title("* TODO [#A] Tasks :work:", "org"), "TODO Tasks")
-  eq(links.heading_title("** Plain /it/ sec", "org"), "Plain /it/ sec")
-  eq(links.heading_title("## Setup", "markdown"), "Setup")
-  eq(links.heading_title("# C#", "markdown"), "C#")
-  eq(links.heading_title("## Closed ##", "markdown"), "Closed")
-  eq(links.heading_title("plain line", "org"), nil)
-  eq(links.heading_title("# not a heading in org", "org"), nil)
 end
 
 T["resolve_path"] = MiniTest.new_set()

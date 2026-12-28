@@ -25,7 +25,7 @@ addEventListener('popstate', e => {
 // A followed link led to a place under a heading: scroll to it, or to the
 // top when there is none above.
 es.addEventListener('reveal', e => {
-  const { heading } = JSON.parse(e.data);
+  const { heading, nth } = JSON.parse(e.data);
   if (heading === null) return scrollTo(0, 0);
-  headingNamed(heading)?.scrollIntoView();
+  headingNamed(heading, nth)?.scrollIntoView();
 });

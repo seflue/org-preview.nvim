@@ -9,6 +9,7 @@
 -- Searches: *heading, #custom-id, a line number, or text (a <<target>>,
 -- then a heading title, then the first occurrence).
 local asset = require("org-preview.asset")
+local outline = require("org-preview.outline")
 
 local M = {}
 
@@ -52,40 +53,12 @@ local function trim(s)
   return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
---- The title of a heading line: without stars, priority cookie and tags,
---- but with a TODO keyword, which only the Org config could tell apart.
----@param line string
----@param filetype string "org" or "markdown"
----@return string|nil title, nil for a line that is no heading
-function M.heading_title(line, filetype)
-  if filetype == "markdown" then
-    -- A closing run of # counts only after a space: "# C#" is "C#".
-    local title = line:match("^#+%s+(.-)%s*$")
-    title = title and title:gsub("^#+$", ""):gsub("%s+#+$", "")
-    return title and title ~= "" and title or nil
-  end
-  local title = line:match("^%*+%s+(.*)$")
-  if not title then
-    return nil
-  end
-  title = title:gsub("%s+:[%w_@#%%:]+:%s*$", ""):gsub("%[#%w%]%s*", "")
-  return trim(title)
-end
-
-local function heading_matches(line, wanted, filetype)
-  local title = M.heading_title(line, filetype)
-  if not title then
-    return false
-  end
-  -- A leading all-caps word is taken as a TODO keyword when it is not
-  -- part of the wanted title.
-  return title == wanted or title:gsub("^%u+%s+", "", 1) == wanted
-end
-
 local function find_heading(lines, wanted, filetype)
-  for i, line in ipairs(lines) do
-    if heading_matches(line, wanted, filetype) then
-      return i
+  for _, h in ipairs(outline.all(lines, filetype)) do
+    -- A leading all-caps word is taken as a TODO keyword when it is not
+    -- part of the wanted title.
+    if h.title ~= "" and (h.title == wanted or h.title:gsub("^%u+%s+", "", 1) == wanted) then
+      return h.line
     end
   end
 end
@@ -108,19 +81,20 @@ function M.find(lines, search, filetype)
   local custom_id = search:match("^#(.+)$")
   if custom_id then
     local wanted = custom_id:lower()
-    for i, line in ipairs(lines) do
+    local found
+    outline.each_outside_blocks(lines, function(i, line)
       local value = line:match("^%s*:[Cc][Uu][Ss][Tt][Oo][Mm]_[Ii][Dd]:%s*(.-)%s*$")
-      if value and value:lower() == wanted then
-        -- The property sits in the drawer below its heading.
-        for j = i, 1, -1 do
-          if lines[j]:match("^%*+%s") then
-            return j
-          end
-        end
-        return i
+      if not found and value and value:lower() == wanted then
+        found = i
       end
+    end)
+    if not found then
+      return nil, "custom id not found: " .. custom_id
     end
-    return nil, "custom id not found: " .. custom_id
+    -- The property sits in the drawer below its heading.
+    local all = outline.all(lines, "org")
+    local owner = all[outline.index_at(all, found)]
+    return owner and owner.line or found
   end
   local n = tonumber(search:match("^%d+$"))
   if n then
