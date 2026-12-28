@@ -278,7 +278,10 @@ local function theme_id(v)
 end
 
 --- The d2 command for a source and scheme. What the d2-config sets wins;
---- otherwise TALA with a fixed seed, and theme 0 (light) or 200 (dark).
+--- otherwise TALA with a fixed seed, a margin of 24 px instead of d2's 100,
+--- and theme 0 (light) or 200 (dark).
+--- --scale=1 gives the SVG its natural size, so the page shrinks a wide
+--- diagram but does not blow up a small one.
 --- --dark-theme repeats the theme: with a dark-theme-id in the d2-config,
 --- d2 writes a prefers-color-scheme rule into the SVG, which would follow
 --- the OS instead of the page; with both the same it changes nothing.
@@ -286,7 +289,10 @@ end
 --- to the network; local images are still embedded.
 local function command(source, scheme)
   local config = d2_config(parse(source))
-  local cmd = { "d2", "--bundle=false" }
+  local cmd = { "d2", "--bundle=false", "--scale=1" }
+  if not config.pad then
+    table.insert(cmd, "--pad=24")
+  end
   if not config["layout-engine"] then
     vim.list_extend(cmd, { "--layout=tala", "--tala-seeds=1" })
   end

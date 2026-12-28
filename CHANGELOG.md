@@ -18,6 +18,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A click in the table of contents moves the cursor in Neovim to that heading.
   `C-o` or the browser's Back button returns.
+- D2 diagrams have a margin of 24 px instead of 100 and appear in their natural
+  size, so a small one is no longer blown up to the full width. A `pad` in the
+  diagram's `d2-config` wins.
 - The block around a D2 diagram is as high as the board it shows. Before, it
   kept the height of the tallest one.
 - The cursor marker is as high as the line it marks. On a heading that wraps, it

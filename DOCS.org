@@ -123,6 +123,10 @@
    images are found there. It stops after 30 seconds, and at most two run at
    the same time.
 
+   A diagram appears in its natural size, or smaller when the page is too
+   narrow, with a margin of 24 px. For another margin, set =pad= in the
+   diagram's =d2-config=.
+
    Your =d2-config= always wins. Without a =layout-engine= the plugin uses
    TALA, without a =theme-id= it uses theme 0 on a light page and theme 200
    on a dark one.

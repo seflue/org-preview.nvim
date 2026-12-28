@@ -319,10 +319,19 @@ end
 T["d2 gets TALA and the scheme's theme by default, in the file's directory"] = function()
   local hash = diagram({ "a" })
   local light, cwd = args_for(hash, "light")
-  eq(vim.startswith(light, "--bundle=false --layout=tala --tala-seeds=1 --theme=0 --dark-theme=0 - "), true)
+  eq(
+    vim.startswith(light, "--bundle=false --scale=1 --pad=24 --layout=tala --tala-seeds=1 --theme=0 --dark-theme=0 - "),
+    true
+  )
   eq(vim.uv.fs_realpath(cwd), vim.uv.fs_realpath(DIR))
   local dark = args_for(hash, "dark")
-  eq(vim.startswith(dark, "--bundle=false --layout=tala --tala-seeds=1 --theme=200 --dark-theme=200 - "), true)
+  eq(
+    vim.startswith(
+      dark,
+      "--bundle=false --scale=1 --pad=24 --layout=tala --tala-seeds=1 --theme=200 --dark-theme=200 - "
+    ),
+    true
+  )
 end
 
 T["d2 runs in the shown file's directory while another file cannot render"] = function()
@@ -376,11 +385,13 @@ end
 
 T["the diagram's d2-config wins over the defaults"] = function()
   local hash = diagram({ "vars: {", "  d2-config: {", "    layout-engine: elk", "    theme-id: 300", "  }", "}", "a" })
-  eq(vim.startswith(args_for(hash, "light"), "--bundle=false --theme=300 --dark-theme=300 - "), true)
-  eq(vim.startswith(args_for(hash, "dark"), "--bundle=false --theme=300 --dark-theme=300 - "), true)
+  eq(vim.startswith(args_for(hash, "light"), "--bundle=false --scale=1 --pad=24 --theme=300 --dark-theme=300 - "), true)
+  eq(vim.startswith(args_for(hash, "dark"), "--bundle=false --scale=1 --pad=24 --theme=300 --dark-theme=300 - "), true)
   hash = diagram({ "vars: { d2-config: { dark-theme-id: 201 } }", "b" }, "other.org")
   eq(args_for(hash, "light"):find("--theme=0 --dark-theme=0 ", 1, true) ~= nil, true)
   eq(args_for(hash, "dark"):find("--theme=201 --dark-theme=201 ", 1, true) ~= nil, true)
+  hash = diagram({ "vars: { d2-config: { pad: 60 } }", "c" }, "third.org")
+  eq(args_for(hash, "light"):find("--pad", 1, true), nil)
 end
 
 T["d2 blocks render in markdown buffers"] = function()
