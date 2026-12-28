@@ -1,18 +1,18 @@
 // Scroll sync: Neovim's cursor on the page, and the reader's scrolling and
 // selections back to Neovim.
-import { anchorAt, cursorY, readingAt, viewY } from './places.js';
+import { anchorAt, cursorBox, middle, rangeBox, readingAt, viewY } from './places.js';
 import { es, post } from './server.js';
 
 const main = document.getElementById('org-preview-root');
 // Neovim's cursor: the page scrolls so its place (see places.js) sits at the
 // same relative height of the viewport as the cursor in its window, and a
-// bar in the left margin marks the spot. syncOn is false while sync is off;
+// bar in the left margin marks the spot, as high as the line. syncOn is false while sync is off;
 // the page then neither moves nor sends anything.
 const cursorMarker = document.getElementById('org-preview-cursor');
 let syncOn = true;
 export const syncing = () => syncOn;
-// The document y of the place under the marker, null before the first one.
-let markedY = null;
+// Gives the box of the place under the marker, null before the first one.
+let markedBox = null;
 // scrollY right after a scroll the page made itself. A scroll event that
 // still reports it is that scroll's echo, not the reader's.
 let syncScrollY = null;
@@ -21,8 +21,9 @@ const scrollPage = y => {
   scrollTo({ top: y, behavior: 'instant' });
   syncScrollY = scrollY;
 };
-const placeMarker = y => {
-  cursorMarker.style.top = y + 'px';
+const placeMarker = box => {
+  cursorMarker.style.top = middle(box) + 'px';
+  cursorMarker.style.height = box.bottom - box.top + 'px';
   cursorMarker.style.left = main.getBoundingClientRect().left + scrollX - 12 + 'px';
 };
 // The text moves under the marker without a word from Neovim: the sidebar or
@@ -30,11 +31,11 @@ const placeMarker = y => {
 // marker goes along, the page does not scroll.
 let markerDue = false;
 const followLayout = () => {
-  if (markerDue || !markedY || !syncOn) return;
+  if (markerDue || !markedBox || !syncOn) return;
   markerDue = true;
   requestAnimationFrame(() => {
     markerDue = false;
-    if (syncOn) placeMarker(markedY());
+    if (syncOn) placeMarker(markedBox());
   });
 };
 addEventListener('resize', followLayout);
@@ -46,17 +47,17 @@ es.addEventListener('sync', e => {
   syncOn = s.on;
   cursorMarker.hidden = !s.on;
   if (!s.on) return;
-  markedY = () => cursorY(s);
-  const y = markedY();
+  markedBox = () => cursorBox(s);
+  const box = markedBox();
   // scroll: false while the page leads (see init.lua): only the marker moves.
-  if (s.scroll !== false) scrollPage(y - s.ratio * innerHeight);
-  placeMarker(y);
+  if (s.scroll !== false) scrollPage(middle(box) - s.ratio * innerHeight);
+  placeMarker(box);
 });
 // A click on the page led somewhere, also with sync off: to a view the page
 // had before (Back, Forward), or to a place, shown in the upper quarter.
 es.addEventListener('reveal', e => {
   const { view, place } = JSON.parse(e.data);
-  scrollPage(view ? viewY(view) : cursorY(place) - innerHeight / 4);
+  scrollPage(view ? viewY(view) : middle(cursorBox(place)) - innerHeight / 4);
 });
 // The reader's scrolling goes to Neovim as the anchor at the height of the
 // viewport that matches how far the page is scrolled: its top at the start,
@@ -96,8 +97,7 @@ document.addEventListener('mouseup', e => {
   const anchor = anchorAt(y);
   // The range moves with its text, also after the reader drops the selection.
   // An update can remove the text; then the anchor is what is left.
-  markedY = () => range.getClientRects().length
-    ? scrollY + range.getBoundingClientRect().top : cursorY(anchor);
-  placeMarker(y);
+  markedBox = () => range.getClientRects().length ? rangeBox(range) : cursorBox(anchor);
+  placeMarker(markedBox());
   post('select', { ...anchor, text: sel.toString().slice(0, 500) }).catch(() => {});
 });

@@ -18,6 +18,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A click in the table of contents moves the cursor in Neovim to that heading.
   `C-o` or the browser's Back button returns.
+- The cursor marker is as high as the line it marks. On a heading that wraps, it
+  covers all lines.
 - Subtrees tagged `ARCHIVE` appear in the preview. Before, only their heading
   did. `#+OPTIONS: arch:headline` brings that back.
 - Mermaid diagrams use Mermaid 13 and its new look. Set

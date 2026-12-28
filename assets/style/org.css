@@ -361,7 +361,7 @@ body:has(#TOC) #org-preview-toc-toggle { display: block; }
   :where(body) { padding: 2rem 1rem 4rem; }
 }
 
-#org-preview-cursor { position: absolute; width: 3px; height: 1.4em; transform: translateY(-50%); border-radius: 2px; background: var(--accent); opacity: 0.55; pointer-events: none; }
+#org-preview-cursor { position: absolute; width: 3px; min-height: 1.4em; transform: translateY(-50%); border-radius: 2px; background: var(--accent); opacity: 0.55; pointer-events: none; }
 
 /* Syntax colours from the palette; same specificity as highlight.css. */
 code span:is(.kw, .cf) { color: var(--syn-keyword); font-weight: normal; }

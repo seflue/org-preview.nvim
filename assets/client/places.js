@@ -69,8 +69,7 @@ const wordBox = w => {
   const r = document.createRange();
   r.setStart(w.node, w.at);
   r.setEnd(w.node, w.at + w.word.length);
-  const box = r.getBoundingClientRect();
-  return { top: scrollY + box.top, bottom: scrollY + box.bottom };
+  return rangeBox(r);
 };
 // Where `want` (words from Neovim) sits in section `index`: the longest
 // leading run of them that matches, the match nearest `near` y if several.
@@ -83,21 +82,28 @@ const findWords = (index, want, near) => {
   }
   return best;
 };
-// The y Neovim's cursor line has on the page: its words when they are
-// found, the section fraction when not.
-export const cursorY = s => {
+// The top and bottom of what a range shows, in document y.
+export const rangeBox = range => {
+  const { top, bottom } = range.getBoundingClientRect();
+  return { top: scrollY + top, bottom: scrollY + bottom };
+};
+export const middle = ({ top, bottom }) => (top + bottom) / 2;
+// The box of Neovim's cursor line on the page: all lines of a heading, or
+// the line with the cursor's words. Without a height of its own (the section
+// fraction, or the edge of the words it lent) top and bottom are the same.
+export const cursorBox = s => {
   const y = anchorY(s);
-  if (s.heading) {
-    const h = headings()[s.index - 1];
-    if (h) {
-      const box = h.getBoundingClientRect();
-      return scrollY + box.top + box.height / 2;
-    }
+  const point = at => ({ top: at, bottom: at });
+  const h = s.heading && headings()[s.index - 1];
+  if (h) {
+    const text = document.createRange();
+    text.selectNodeContents(h);
+    return rangeBox(text);
   }
   const box = Array.isArray(s.words) && s.words.length ? findWords(s.index, s.words, y) : null;
-  if (!box) return y;
+  if (!box) return point(y);
   // A line the page does not show sits just before or after the words it lent.
-  return s.near > 0 ? box.top : s.near < 0 ? box.bottom : (box.top + box.bottom) / 2;
+  return s.near > 0 ? point(box.top) : s.near < 0 ? point(box.bottom) : box;
 };
 // What the page shows at document height y, for Neovim to find (see scroll
 // in init.lua): the anchor, and the section's heading or the words from
