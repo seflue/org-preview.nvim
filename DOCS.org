@@ -27,8 +27,11 @@
    - Scroll the page, and the window with the buffer scrolls along. If several
      windows show it, the current or the last used one scrolls. The cursor
      only moves if =scrolloff= forces it to.
+   - Click a heading in the table of contents, and the cursor jumps to it.
+     =C-o= or the browser's Back button returns.
    - Select text on the page, and the cursor jumps to it. If no window shows
-     the buffer, it opens in the current one. A plain click does nothing.
+     the buffer, it opens in the current one. A plain click in the text does
+     nothing.
 
    See "How scroll sync works" for why it is sometimes a little off.
 

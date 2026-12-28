@@ -23,7 +23,7 @@ flowchart BT
   pandoc <-->|Org text, HTML fragment| nvim
   files -->|images| nvim
   nvim -->|page, SSE /events, assets| browser
-  browser -->|POST /open, /jump, /scroll, /select| nvim
+  browser -->|POST /open, /heading, /jump, /scroll, /select| nvim
 #+end_src
 
 The plugin only shows the document. It never changes the file, and it has no
@@ -358,11 +358,12 @@ entries.
 
 Neovim and the page show the same place, whichever side you move:
 
-| You do this                         | Message        | The other side                                                         |
-|-------------------------------------+----------------+------------------------------------------------------------------------|
-| Move the cursor or scroll in Neovim | SSE =sync=     | The page scrolls to the same place and moves its marker                |
-| Scroll the page                     | =POST /scroll= | The window scrolls, the cursor moves only if it would leave the window |
-| Select text on the page             | =POST /select= | The cursor jumps to the text                                           |
+| You do this                         | Message         | The other side                                                         |
+|-------------------------------------+-----------------+------------------------------------------------------------------------|
+| Move the cursor or scroll in Neovim | SSE =sync=      | The page scrolls to the same place and moves its marker                |
+| Scroll the page                     | =POST /scroll=  | The window scrolls, the cursor moves only if it would leave the window |
+| Select text on the page             | =POST /select=  | The cursor jumps to the text                                           |
+| Click in the table of contents      | =POST /heading= | The cursor jumps to the heading, as with a link                        |
 
 ** Who leads
 :PROPERTIES:
@@ -372,12 +373,12 @@ Neovim and the page show the same place, whichever side you move:
 *The side the reader acted on last leads. It decides what both show, and the
 other one follows.*
 
-The page leads after a scroll, a selection, a followed link and Back or Forward,
-even though a link moves Neovim's cursor. While it leads, Neovim only moves the
-page's marker. Neovim leads again as soon as its cursor line, its view or the
-text changes. =state.page_leads= holds this, and =push_sync()= is the only place
-that reads it. A new action in the page calls =lead_page()= and needs no rule of
-its own.
+The page leads after a scroll, a selection, a followed link, a click in the
+table of contents and Back or Forward, even though most of these move Neovim's
+cursor. While it leads, Neovim only moves the page's marker. Neovim leads again
+as soon as its cursor line, its view or the text changes. =state.page_leads=
+holds this, and =push_sync()= is the only place that reads it. A new action in
+the page calls =lead_page()= and needs no rule of its own.
 
 A place belongs to one document. After a switch the page shows the old document
 until the new one is rendered, and gets no place before that.
@@ -657,6 +658,7 @@ The cost is a larger repository.
 | =GET /d2/<hash>/<scheme>/boards.json= | The boards of a diagram; starts the run | =d2.lua=     |
 | =GET /d2/<hash>/<scheme>/<board>.svg= | One board                               | =d2.lua=     |
 | =POST /open=                          | Follow a link                           | =init.lua=   |
+| =POST /heading=                       | Go to a heading of the document         | =init.lua=   |
 | =POST /jump=                          | Go back or forward                      | =init.lua=   |
 | =POST /scroll=                        | The reader scrolled                     | =init.lua=   |
 | =POST /select=                        | The reader selected text                | =init.lua=   |

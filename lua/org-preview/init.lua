@@ -607,8 +607,40 @@ local function jump_for_page(go, shown)
   end
 end
 
--- POST /open {target}: follow an org link clicked in the page. The jump
--- lands in the jumplist, so C-o (or the browser's Back, see jump) returns.
+-- Jumps to a line for a click in the page. The jump lands in the jumplist, so
+-- C-o (or the browser's Back, see jump) returns.
+local function jump_to(buf, line)
+  local win = preview_window()
+  local ok, err
+  jump_for_page(function()
+    ok, err = show_buffer(win, buf)
+    if ok then
+      vim.api.nvim_set_current_win(win)
+      vim.api.nvim_win_set_cursor(win, { line, 0 })
+      vim.cmd("normal! zv")
+    end
+    return ok
+  end)
+  if not ok then
+    return refuse(409, tostring(err))
+  end
+end
+
+-- POST /heading {index}: the reader clicked the heading with this number in
+-- the table of contents.
+local function open_heading(msg)
+  local index = msg.index
+  if type(index) ~= "number" or index ~= math.floor(index) or index < 1 then
+    return 400, "index: positive integer expected"
+  end
+  local line = page_is_current() and heading_lines(state.buf)[index]
+  if not line then
+    return 404, "no such heading"
+  end
+  return jump_to(state.buf, line)
+end
+
+-- POST /open {target}: follow an org link clicked in the page.
 local function open_link(msg)
   local link, err = links.parse(msg.target)
   if not link then
@@ -636,21 +668,7 @@ local function open_link(msg)
       return refuse(404, err)
     end
   end
-  line = math.max(1, math.min(line or 1, #lines))
-  local win = preview_window()
-  local ok, set_err
-  jump_for_page(function()
-    ok, set_err = show_buffer(win, buf)
-    if ok then
-      vim.api.nvim_set_current_win(win)
-      vim.api.nvim_win_set_cursor(win, { line, 0 })
-      vim.cmd("normal! zv")
-    end
-    return ok
-  end)
-  if not ok then
-    return refuse(409, tostring(set_err))
-  end
+  return jump_to(buf, math.max(1, math.min(line or 1, #lines)))
 end
 
 local function finite(n)
@@ -814,7 +832,7 @@ local function select_text(msg)
   lead_page(win)
 end
 
-local messages = { open = open_link, jump = jump, scroll = scroll, select = select_text }
+local messages = { open = open_link, heading = open_heading, jump = jump, scroll = scroll, select = select_text }
 
 local function start_server()
   local opts = { host = M.opts.host, port = state.port or M.opts.port, handler = handle, messages = messages }

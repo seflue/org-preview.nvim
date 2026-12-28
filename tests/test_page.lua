@@ -172,8 +172,8 @@ end
 
 T["build sends org link clicks to Neovim and maps history to the jumplist"] = function()
   local js = client("links.js")
-  eq(js:find("closest('a[data-org-link]')", 1, true) ~= nil, true)
-  eq(js:find("post('open', { target: a.dataset.orgLink })", 1, true) ~= nil, true)
+  eq(js:find("a.dataset.orgLink", 1, true) ~= nil, true)
+  eq(js:find("['open', { target: a.dataset.orgLink }]", 1, true) ~= nil, true)
   eq(js:find("history.pushState(", 1, true) ~= nil, true)
   eq(js:find("post('jump', { delta, view: views.get(pos) })", 1, true) ~= nil, true)
   eq(js:find("es.addEventListener('reveal'", 1, true) ~= nil, true)

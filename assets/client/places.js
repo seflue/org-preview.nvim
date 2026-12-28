@@ -12,6 +12,10 @@ const main = document.getElementById('org-preview-root');
 // writes has an id; one of a previewed snippet and a raw <h2> in an export
 // block have none.
 const headings = () => [...main.querySelectorAll(':is(h1, h2, h3, h4, h5, h6)[id]')];
+// The number of the heading a link of the table of contents leads to, 0 when
+// it is none of the document's.
+export const headingIndex = a =>
+  headings().indexOf(document.getElementById(decodeURIComponent(a.hash.slice(1)))) + 1;
 // Document y of the top of each section (0 = before the first heading) and
 // of the end of the last one.
 const sectionTops = () => {

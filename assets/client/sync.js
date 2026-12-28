@@ -10,6 +10,7 @@ const main = document.getElementById('org-preview-root');
 // the page then neither moves nor sends anything.
 const cursorMarker = document.getElementById('org-preview-cursor');
 let syncOn = true;
+export const syncing = () => syncOn;
 // The document y of the place under the marker, null before the first one.
 let markedY = null;
 // scrollY right after a scroll the page made itself. A scroll event that

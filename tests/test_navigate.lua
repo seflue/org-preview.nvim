@@ -277,6 +277,32 @@ T["Back within a file shows the view the page had"] = function()
   eq(got[#got].data.scroll, false)
 end
 
+T["a click in the contents is a jump to that heading"] = function()
+  vim.fn.writefile({ "intro", "* Same", "* COMMENT Hidden", "* Same", "text" }, dir .. "/toc.org")
+  child.cmd("edit " .. dir .. "/toc.org")
+  page_shows("text")
+  child.cmd("normal! G")
+  -- The page counts the headings it shows.
+  local got = messages(function()
+    eq(select(2, H.post(URL .. "/heading", '{"index":2}')), 204)
+  end)
+  eq(where(), { "toc.org", 4 })
+  local places = {}
+  for i, m in ipairs(got) do
+    if m.name == "reveal" then
+      places[#places + 1] = m.data.place.index
+      eq(got[i + 1].data.scroll, false)
+    end
+  end
+  eq(places, { 2 })
+  child.cmd('exe "normal! \\<C-o>"')
+  eq(where(), { "toc.org", 5 })
+  for body, code in pairs({ ['{"index":3}'] = 404, ['{"index":0}'] = 400, ['{"index":"1"}'] = 400, ["{}"] = 400 }) do
+    eq({ body, select(2, H.post(URL .. "/heading", body)) }, { body, code })
+  end
+  eq(where(), { "toc.org", 5 })
+end
+
 T["the page leads after a followed link, until Neovim moves"] = function()
   local lines = { "* Top" }
   for i = 1, 80 do

@@ -1,10 +1,11 @@
-import { viewNow } from './places.js';
+import { headingIndex, viewNow } from './places.js';
 import { es, post } from './server.js';
+import { syncing } from './sync.js';
 
 const main = document.getElementById('org-preview-root');
 // Org links (data-org-link) go to Neovim, which opens the target; the
-// preview then follows the buffer. Each followed link adds a history
-// entry, so Back and Forward walk Neovim's jumplist (C-o, C-i). Entries
+// preview then follows the buffer. So does the table of contents while sync
+// is on, as a link to the heading. Each followed link adds a history entry, so Back and Forward walk Neovim's jumplist (C-o, C-i). Entries
 // without our state (in-page #anchors) are the browser's own.
 if (!Number.isInteger(history.state?.orgPreview)) history.replaceState({ orgPreview: 0 }, '');
 let historyPos = history.state.orgPreview;
@@ -15,14 +16,26 @@ let historyPos = history.state.orgPreview;
 const views = new Map();
 let returning = false; // the view asked for is not there yet
 addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
+// The message for Neovim when a is clicked, null for a link that is the
+// browser's own.
+const messageFor = a => {
+  if (a.dataset.orgLink) return ['open', { target: a.dataset.orgLink }];
+  const index = syncing() && a.closest('#TOC') ? headingIndex(a) : 0;
+  return index ? ['heading', { index }] : null;
+};
 main.addEventListener('click', async e => {
-  // The browser scrolls back over an #anchor in the same document itself.
-  if (e.target.closest('a[href^="#"]')) history.scrollRestoration = 'auto';
-  const a = e.target.closest('a[data-org-link]');
-  if (!a) return;
+  const a = e.target.closest('a');
+  // With a modifier the browser opens an #anchor in a new tab or window.
+  const elsewhere = e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+  const message = a && !(elsewhere && !a.dataset.orgLink) && messageFor(a);
+  if (!message) {
+    // The browser scrolls back over an #anchor in the same document itself.
+    if (a?.getAttribute('href')?.startsWith('#')) history.scrollRestoration = 'auto';
+    return;
+  }
   e.preventDefault();
   const view = viewNow();
-  const res = await post('open', { target: a.dataset.orgLink }).catch(() => null);
+  const res = await post(...message).catch(() => null);
   if (!res?.ok) return;
   returning = false;
   views.set(historyPos, view);
