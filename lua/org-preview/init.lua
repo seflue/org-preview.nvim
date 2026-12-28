@@ -7,6 +7,7 @@ local outline = require("org-preview.outline")
 local page = require("org-preview.page")
 local server = require("org-preview.server")
 local sync = require("org-preview.sync")
+local tab = require("org-preview.tab")
 
 local M = {}
 
@@ -34,7 +35,7 @@ local state = {
   backend = nil,
   fragment = "", -- what the page shows: the published content, under a banner if any
   -- The last document that rendered, only ever replaced as a whole:
-  -- { file, title, content, images }. The routes answer from it, since buf
+  -- { file, tab, content, images }. The routes answer from it, since buf
   -- may already be a file that is not rendered yet or cannot be.
   published = nil,
   generation = 0,
@@ -244,9 +245,13 @@ function M.setup(opts)
   end
 end
 
-local function title()
+local function push_tab(shown_tab)
+  server.push({ title = shown_tab.title, icon = shown_tab.icon }, "tab")
+end
+
+local function buffer_tab()
   local name = vim.api.nvim_buf_get_name(state.buf)
-  return name ~= "" and vim.fs.basename(name) or ("buffer " .. state.buf)
+  return name ~= "" and tab.of(name) or tab.unnamed("buffer " .. state.buf)
 end
 
 local function render()
@@ -260,7 +265,7 @@ local function render()
   local file = vim.api.nvim_buf_get_name(state.buf)
   local dir = vim.fs.dirname(file)
   local cwd = vim.fn.isdirectory(dir) == 1 and dir or nil
-  local name = title()
+  local shown_tab = buffer_tab()
   -- Renders are async and may finish out of order; only the newest may
   -- publish, and none after :OrgPreviewStop.
   local function current()
@@ -288,7 +293,7 @@ local function render()
     end
     if html then
       local content, images = asset.rewrite(page.fragment(html), dir)
-      state.published = { file = file, title = name, content = content, images = images }
+      state.published = { file = file, tab = shown_tab, content = content, images = images }
     end
     -- A failed render keeps the last good content under the error.
     state.fragment = (report and page.banner(problems, err) or "")
@@ -297,6 +302,7 @@ local function render()
     if not html then
       return
     end
+    push_tab(shown_tab)
     -- After the content, so the page finds the heading in it. Not
     -- replayed: a page loaded later starts at the top.
     if state.reveal and state.reveal.buf == buf then
@@ -345,14 +351,29 @@ end
 local function handle(path)
   local published = state.published
   if path == "/" then
+    -- The project's own icon may have changed since the last render.
+    if published and published.file ~= "" then
+      published.tab = tab.of(published.file)
+      push_tab(published.tab)
+    end
+    local shown_tab = published and published.tab or buffer_tab()
     local html = page.build({
-      title = published and published.title or title(),
+      title = shown_tab.title,
+      icon = shown_tab.icon,
       css = M.opts.css,
       fragment = state.fragment,
       mermaid_style = mermaid_style(),
       theme = M.opts.theme,
     })
     return html, nil, nil, { ["Content-Security-Policy"] = page.csp }
+  end
+  if path:find("^/icon/") then
+    -- An own icon may come from a foreign repository, like any image.
+    local shown_tab = published and published.tab or buffer_tab()
+    if path ~= shown_tab.icon then
+      return nil
+    end
+    return shown_tab.svg, "image/svg+xml", nil, asset.image_headers
   end
   local dir, name = path:match("^/(%a+)/(.+)$")
   if dir == "vendor" or dir == "style" then

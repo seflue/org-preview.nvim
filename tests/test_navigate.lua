@@ -167,6 +167,40 @@ T["the preview is asked to show the heading a link led to"] = function()
   eq(content ~= nil and content < reveal, true)
 end
 
+T["the tab's title and icon follow the previewed buffer"] = function()
+  local project = vim.fs.basename(dir)
+  local _, _, icon = H.get(URL .. "/"):find('<link rel="icon" type="image/svg%+xml" href="(/icon/%x+%.svg)">')
+  eq(H.get(URL .. icon):find("<svg", 1, true) ~= nil, true)
+  local head = H.get(URL .. icon, { "-D", "-", "-o", "/dev/null" }):gsub("\r", "")
+  eq(head:find("Content-Security-Policy: sandbox\n", 1, true) ~= nil, true)
+  eq(head:find("Content-Type: image/svg+xml\n", 1, true) ~= nil, true)
+  eq(select(2, H.get(URL .. "/icon/0123456789abcdef.svg")), 404)
+
+  -- An own icon is there after a reload.
+  vim.fn.writefile({ "<svg/>" }, dir .. "/.org-preview.svg")
+  icon = H.get(URL .. "/"):match('href="(/icon/%x+%.svg)"')
+  eq(H.get(URL .. icon), "<svg/>\n")
+
+  local out
+  local proc = vim.system({ "curl", "-s", "-N", "-m", "3", URL .. "/events" }, { text = true }, function(r)
+    out = r.stdout
+  end)
+  vim.wait(300)
+  open("file:n.md")
+  proc:wait()
+  vim.wait(1000, function()
+    return out ~= nil
+  end)
+  local titles = {}
+  for data in out:gmatch("event: tab\ndata: ([^\n]*)") do
+    local msg = vim.json.decode(data)
+    eq(msg.icon, icon)
+    titles[#titles + 1] = msg.title
+  end
+  eq({ titles[1], titles[#titles] }, { "a.org · " .. project, "n.md · " .. project })
+  eq(H.get(URL .. "/"):match("<title>(.-)</title>"), "n.md · " .. project)
+end
+
 T["jump messages walk the jumplist like C-o and C-i"] = function()
   child.cmd("normal! G")
   open("file:sub/b.org::*Second")

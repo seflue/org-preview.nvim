@@ -158,6 +158,15 @@
 
    Stylesheets from =css= load after the theme, so they can override it.
 
+** Browser tab
+
+   The tab shows the file name, the project and an icon with the project's
+   initials. The project is the directory that contains =.git=, or else the
+   file's own directory. The color of the icon follows from the name.
+
+   To use your own icon, put an =.org-preview.svg= of up to 256 KB into the
+   project directory and reload the page.
+
 * Troubleshooting
 
 ** Health
@@ -179,8 +188,6 @@
 
 ** Limitations
 
-   - The title of the browser tab does not change when the preview switches to
-     another buffer. Reload the page to update it.
    - There are no agenda views. The preview shows the file as a document.
 
 * Commands
@@ -370,7 +377,8 @@
     =#+begin_export html= or =@@html:...@@= appears, but its scripts, event
     handlers and =javascript:= links do nothing. The same goes for scripts in
     SVG images.
-  - The server only hands out images that your file links to.
+  - The server only hands out images that your file links to, and the
+    project's own icon.
   - The server only answers requests addressed to =127.0.0.1=, =localhost= or
     your =host=, each with the right port. This stops DNS rebinding. It also
     means that with =host = "0.0.0.0"= you cannot open the preview by IP

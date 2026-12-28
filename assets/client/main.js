@@ -78,6 +78,14 @@ es.onmessage = e => {
   for (const [el, source] of changed) render(el, source);
   renderNew();
 };
+// The tab names the file and its project; both change when the preview
+// follows another buffer.
+es.addEventListener('tab', e => {
+  const { title, icon } = JSON.parse(e.data);
+  const link = document.querySelector('link[rel="icon"]');
+  document.title = title;
+  if (link.getAttribute('href') !== icon) link.href = icon;
+});
 // The table of contents sits in a sidebar or, toggled, above the text. The
 // page starts with the sidebar; a choice to turn it off outlives a reload
 // while storage is available.

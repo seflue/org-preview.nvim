@@ -59,7 +59,7 @@ M.mermaid_styles = {
   classic = { light = "classic", dark = "classic-dark" },
 }
 
----@param opts { title: string, css: string[], fragment: string, mermaid_style?: string, theme?: string }
+---@param opts { title: string, icon?: string, css: string[], fragment: string, mermaid_style?: string, theme?: string }
 ---@return string html
 function M.build(opts)
   local links = {}
@@ -70,6 +70,7 @@ function M.build(opts)
     "<!DOCTYPE html>",
     '<html><head><meta charset="utf-8">',
     "<title>" .. M.escape(opts.title) .. "</title>",
+    opts.icon and ('<link rel="icon" type="image/svg+xml" href="%s">'):format(M.escape(opts.icon)) or "",
     table.concat(links, "\n"),
     "</head>",
     ('<body class="org-preview-toc-sidebar" data-org-preview-theme="%s" data-org-preview-mermaid="%s">'):format(

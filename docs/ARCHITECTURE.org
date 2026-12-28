@@ -128,6 +128,7 @@ flowchart TB
 | =server.lua=              | Speaks HTTP and SSE, checks every request                           |
 | =asset.lua=               | Rewrites image links and serves the linked images                   |
 | =links.lua=               | Decides which link targets are allowed and searches in a file       |
+| =tab.lua=                 | Names the browser tab and draws its icon                            |
 | =orgmode.lua=             | Asks nvim-orgmode where an =id:= is                                 |
 | =outline.lua=             | Reads which headings a file has and which the page shows            |
 | =sync.lua=                | Translates between buffer lines and places on the page              |
@@ -429,8 +430,8 @@ who can reach the port can read the preview.
   whether the file exists or not. The document can thus point at any image,
   which is safe only because no script of its own could read and send it.
 - *Its SVGs stay inert.* Diagrams are parsed apart from the page before they
-  are inserted. SVG files are served with a sandbox policy, so they run
-  nothing when opened on their own.
+  are inserted. SVG files, a project's own icon included, are served with a
+  sandbox policy, so they run nothing when opened on their own.
 - *Its links run no commands*, see [[#links-go-through-an-allowlist][Links go through an allowlist]].
 
 ** What other websites may do
@@ -622,6 +623,7 @@ The cost is a larger repository.
 | =GET /vendor/…=, =GET /style/…=       | Scripts, fonts and stylesheets          | =init.lua=   |
 | =GET /client/…=                       | The browser client, never from a cache  | =init.lua=   |
 | =GET /asset?p=…=                      | An image the document links             | =asset.lua=  |
+| =GET /icon/<hash>.svg=                | The icon of the browser tab             | =tab.lua=    |
 | =GET /d2/<hash>/<scheme>/boards.json= | The boards of a diagram; starts the run | =d2.lua=     |
 | =GET /d2/<hash>/<scheme>/<board>.svg= | One board                               | =d2.lua=     |
 | =POST /open=                          | Follow a link                           | =init.lua=   |
@@ -637,6 +639,7 @@ Messages on the SSE stream:
 | =sync=    | Neovim's position, or that sync is off    | yes                     |
 | =mermaid= | The pair of Mermaid themes                | yes                     |
 | =reveal=  | Scroll to a heading after a followed link | no                      |
+| =tab=     | Title and icon of the browser tab         | yes                     |
 | =d2=      | A run has ended, ask again                | no                      |
 
 * Dependencies

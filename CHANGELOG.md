@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The browser tab shows the file, its project and an icon with the project's
+  initials. Put an `.org-preview.svg` into the project root to use your own
+  icon.
+
 ### Changed
 
 - Mermaid diagrams use Mermaid 13 and its new look. Set
@@ -22,6 +28,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The title of the browser tab changes when the preview switches to another
+  file.
 - A D2 diagram stays on the board you selected when you add its first
   scenario or step.
 - Scroll sync finds the cursor's line when it contains symbols such as `→`.
