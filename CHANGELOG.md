@@ -13,28 +13,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The browser tab shows the file, its project and an icon with the project's
   initials. Put an `.org-preview.svg` into the project root to use your own
   icon.
+- With the cursor in the source of a D2 diagram, the page shows the board of
+  that line and highlights the shape or connection there.
+- A click in the table of contents moves the cursor in Neovim to that heading.
+  `C-o` or the browser's Back button returns.
 
 ### Changed
 
-- On a line of a D2 diagram's source, the page shows the board of that line and
-  highlights the shape or connection there. While the cursor is in a D2 or
-  Mermaid diagram, the page stays at the diagram and no longer jumps to similar
-  words elsewhere.
-- A click in the table of contents moves the cursor in Neovim to that heading.
-  `C-o` or the browser's Back button returns.
-- D2 diagrams have a margin of 24 px instead of 100 and appear in their natural
-  size, so a small one is no longer blown up to the full width. A `pad` in the
-  diagram's `d2-config` wins.
-- The line with the cursor stays in view when the window, the sidebar or the
-  theme changes.
-- The block around a D2 diagram is as high as the board it shows. Before, it
-  kept the height of the tallest one.
-- The cursor marker is as high as the line it marks. On a heading that wraps, it
-  covers all lines.
-- Subtrees tagged `ARCHIVE` appear in the preview. Before, only their heading
-  did. `#+OPTIONS: arch:headline` brings that back.
 - Mermaid diagrams use Mermaid 13 and its new look. Set
   `mermaid_style = "classic"` to keep the old one.
+- D2 diagrams appear in their natural size, with a margin of 24 px instead of
+  100, and their block is as high as the board it shows. A `pad` in the
+  diagram's `d2-config` wins.
+- Subtrees tagged `ARCHIVE` appear in the preview. Before, only their heading
+  did. `#+OPTIONS: arch:headline` brings that back.
+- The cursor marker is as high as the line it marks. On a heading that wraps, it
+  covers all lines.
 - When pandoc cannot read a line, the banner that names it appears sooner on
   long files.
 
@@ -45,29 +39,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Scrolling the page past a diagram or a block with tabs moves Neovim evenly
-  through the source.
 - pandoc processes no longer pile up when pandoc hangs on a line, for example
   on a table cell with `\{x\}`.
+- Scroll sync no longer jumps back and forth while you move or scroll through a
+  diagram.
+- Scroll sync finds the cursor's line when it contains symbols such as `→` or
+  is a heading of level 4 or deeper, and no longer drifts after such a heading
+  or an archived subtree.
+- The cursor marker and its line stay in view when the window, the sidebar or
+  the theme changes.
 - A followed link shows its target in the upper part of the page. Before, a
   target near the end of a file appeared at the bottom.
+- Links to a heading no longer end in a code block that contains the same
+  heading. If two headings have the same name, the page scrolls to the one
+  the link leads to.
 - The browser's Back and Forward buttons return to the place on the page where
-  you left it. They also work after a click in the table of contents.
+  you left it.
 - The title of the browser tab changes when the preview switches to another
   file.
 - A D2 diagram stays on the board you selected when you add its first
   scenario or step.
-- Scroll sync finds the cursor's line when it contains symbols such as `→` or
-  is a heading of level 4 or deeper.
-- Scroll sync no longer drifts after a heading of level 4 or deeper or after
-  an archived subtree.
-- The cursor marker stays at the heading while the cursor is in a section that
-  shows no text.
-- Links to a heading no longer end in a code block that contains the same
-  heading. If two headings have the same name, the page scrolls to the one
-  the link leads to.
-- The cursor marker stays at its line when the layout changes, for example
-  when you toggle the sidebar or switch the theme.
 
 ## [0.2.1] - 2026-12-27
 
