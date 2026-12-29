@@ -55,6 +55,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the link leads to.
 - The browser's Back and Forward buttons return to the place on the page where
   you left it.
+- Neovim follows when you scroll the page back to its very start or end.
+- Scrolling the page right after a switch to another file no longer moves the
+  new file.
 - The title of the browser tab changes when the preview switches to another
   file.
 - A D2 diagram stays on the board you selected when you add its first

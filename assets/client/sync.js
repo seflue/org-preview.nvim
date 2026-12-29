@@ -46,8 +46,8 @@ const placeMarker = box => {
 // scroll, so a diagram stays under the mouse that switches its board.
 let markerDue = false;
 let holdDue = false;
-// The marker's height in the window, 0 to 1 in view, as Neovim or the reader
-// last left it. A scroll the layout causes does not count.
+// The marker's height in the window, 0 to 1 in view, after the last scroll. A
+// scroll the layout causes does not count: it comes while markerDue is set.
 let markedRatio = null;
 const noteRatio = () => { markedRatio = (parseFloat(cursorMarker.style.top) - scrollY) / innerHeight; };
 const followLayout = hold => {
@@ -123,6 +123,8 @@ let pointerHeld = false;
 const noteInput = () => {
   lastInput = performance.now();
   neovimLeads = false;
+  // From now on a scroll is the reader's, also back to the same height.
+  syncScrollY = null;
 };
 for (const type of ['wheel', 'keydown', 'touchmove']) addEventListener(type, noteInput, { passive: true });
 addEventListener('pointerdown', () => { pointerHeld = true; noteInput(); });
@@ -131,7 +133,7 @@ addEventListener('pointercancel', () => { pointerHeld = false; });
 const readerScrolled = () => pointerHeld || performance.now() - lastInput < 500;
 let scrollTimer = null;
 addEventListener('scroll', () => {
-  if (markedBox && !markerDue && (scrollCausedBySync() || readerScrolled())) noteRatio();
+  if (markedBox && !markerDue) noteRatio();
   if (!syncOn || scrollCausedBySync() || !readerScrolled() || scrollTimer) return;
   scrollTimer = setTimeout(() => {
     scrollTimer = null;

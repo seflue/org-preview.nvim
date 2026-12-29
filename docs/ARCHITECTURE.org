@@ -342,8 +342,11 @@ The filter marks every link the browser cannot open itself with its Org target.
 Neovim decides what happens with it, see [[#links-go-through-an-allowlist][Links go through an allowlist]].
 
 A followed link is a normal jump in Neovim and also an entry in the browser's
-history. Back and Forward in the browser run =C-o= and =C-i= in Neovim. Jumps
-made in Neovim do not appear in the browser's history.
+history. Back and Forward in the browser run =C-o= and =C-i= in Neovim. The
+jumplist keeps each line only once, so it can have fewer entries than the
+history. Neovim therefore also notes where the cursor was at each entry of the
+history and corrects the jump. Jumps made in Neovim do not appear in the
+browser's history.
 
 After a followed link, =reveal= names the place it led to. For Back and Forward
 the page remembers what it showed at each entry and sends that along with

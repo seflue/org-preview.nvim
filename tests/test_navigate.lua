@@ -277,6 +277,36 @@ T["Back within a file shows the view the page had"] = function()
   eq(got[#got].data.scroll, false)
 end
 
+T["Back leads to where each entry was left, also when lines repeat"] = function()
+  vim.fn.writefile({ "intro", "* One", "", "* Two", "", "text" }, dir .. "/rep.org")
+  child.cmd("edit " .. dir .. "/rep.org")
+  page_shows("text")
+  local function go(route, msg)
+    eq(select(2, H.post(URL .. route, vim.json.encode(msg))), 204)
+    return where()[2]
+  end
+  for i, index in ipairs({ 1, 2, 1, 2 }) do
+    go("/heading", { index = index, from = "t/" .. i - 1 })
+  end
+  -- An edit moves the lines, and the places with them.
+  child.api.nvim_buf_set_lines(0, 0, 0, false, { "new" })
+  local lines = {}
+  for pos = 3, 0, -1 do
+    lines[#lines + 1] = go("/jump", { delta = -1, from = "t/" .. pos + 1, to = "t/" .. pos })
+  end
+  eq(lines, { 3, 5, 3, 2 })
+  eq(go("/jump", { delta = 4, from = "t/0", to = "t/4" }), 5)
+end
+
+T["scrolling or selecting in the old document leaves the new one alone"] = function()
+  child.lua("require('org-preview').opts.backend = { cmd = { 'sh', '-c', 'sleep 5' } }")
+  vim.fn.writefile(vim.fn["repeat"]({ "text" }, 200), dir .. "/long.org")
+  child.cmd("edit " .. dir .. "/long.org")
+  H.post(URL .. "/scroll", '{"index":0,"fraction":0.9,"ratio":0.5}')
+  H.post(URL .. "/select", '{"index":0,"fraction":0.9,"text":"text"}')
+  eq({ where(), child.fn.line("w0") }, { { "long.org", 1 }, 1 })
+end
+
 T["a click in the contents is a jump to that heading"] = function()
   vim.fn.writefile({ "intro", "* Same", "* COMMENT Hidden", "* Same", "text" }, dir .. "/toc.org")
   child.cmd("edit " .. dir .. "/toc.org")

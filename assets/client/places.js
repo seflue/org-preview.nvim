@@ -147,7 +147,8 @@ export const cursorBox = s => {
   if (h) {
     const text = document.createRange();
     text.selectNodeContents(h);
-    return rangeBox(text);
+    // A heading just begun has no text yet.
+    return text.getClientRects().length ? rangeBox(text) : elementBox(h);
   }
   const inDiagram = s.diagram && diagramBox(s, y);
   if (inDiagram) return inDiagram;

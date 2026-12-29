@@ -14,6 +14,8 @@ let historyPos = history.state.orgPreview;
 // still there, so entries around a followed link leave that to us. A reload
 // is the browser's again.
 const views = new Map();
+// Neovim notes its cursor under this name; another tab has other entries.
+const entryName = pos => performance.timeOrigin + '/' + pos;
 let returning = false; // the view asked for is not there yet
 addEventListener('pagehide', () => { history.scrollRestoration = 'auto'; });
 // The message for Neovim when a is clicked, null for a link that is the
@@ -35,7 +37,8 @@ main.addEventListener('click', async e => {
   }
   e.preventDefault();
   const view = viewNow();
-  const res = await post(...message).catch(() => null);
+  const [type, msg] = message;
+  const res = await post(type, { ...msg, from: entryName(historyPos) }).catch(() => null);
   if (!res?.ok) return;
   returning = false;
   views.set(historyPos, view);
@@ -48,10 +51,11 @@ addEventListener('popstate', e => {
   const pos = e.state?.orgPreview;
   if (!Number.isInteger(pos) || pos === historyPos) return;
   const delta = pos - historyPos;
+  const from = entryName(historyPos);
   // While the last view is on its way, the page still shows another entry's.
   if (!returning) views.set(historyPos, viewNow());
   returning = true;
   historyPos = pos;
-  post('jump', { delta, view: views.get(pos) }).catch(() => {});
+  post('jump', { delta, from, to: entryName(pos), view: views.get(pos) }).catch(() => {});
 });
 es.addEventListener('reveal', () => { returning = false; });

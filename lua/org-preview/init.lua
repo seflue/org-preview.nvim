@@ -57,6 +57,7 @@ local state = {
   recent_win = nil, -- window that last showed the previewed buffer in use
   headings = nil, -- { buf, tick, list, hidden }: heading_lines of the previewed buffer
   reveal = nil, -- { buf, view? }: what reveal() shows once the page has that buffer
+  entries = {}, -- history entry of the page -> { buf, mark }: see leave_entry
 }
 
 local function mermaid_style()
@@ -169,6 +170,10 @@ end
 -- shows the old one until the new one is rendered.
 local function page_is_current()
   return state.published ~= nil and state.published.buf == state.buf
+end
+
+local function page_is_behind()
+  return state.published ~= nil and state.published.buf ~= state.buf
 end
 
 -- Tells the page where the cursor is and at which height of the window, as a
@@ -601,12 +606,56 @@ local function refuse(status, err)
   return status, err
 end
 
+-- The page names each entry of its history. Neovim notes where its cursor was
+-- when the reader left one, so Back leads there even where the jumplist, which
+-- keeps every line only once, counts differently.
+local entries_ns = vim.api.nvim_create_namespace("org-preview-entries")
+
+local function leave_entry(entry, win)
+  if type(entry) ~= "string" or #entry > 100 then
+    return
+  end
+  local buf = vim.api.nvim_win_get_buf(win)
+  local cursor = vim.api.nvim_win_get_cursor(win)
+  local old = state.entries[entry]
+  if old and vim.api.nvim_buf_is_valid(old.buf) then
+    vim.api.nvim_buf_del_extmark(old.buf, entries_ns, old.mark)
+  end
+  local mark = vim.api.nvim_buf_set_extmark(buf, entries_ns, cursor[1] - 1, cursor[2], {})
+  state.entries[entry] = { buf = buf, mark = mark }
+end
+
+-- Moves win to where the entry was left, unless it is there. False when that
+-- place is gone, nil when the entry is unknown.
+local function return_to_entry(entry, win)
+  local place = state.entries[entry]
+  if not place then
+    return nil
+  end
+  local mark = vim.api.nvim_buf_is_loaded(place.buf)
+      and vim.api.nvim_buf_get_extmark_by_id(place.buf, entries_ns, place.mark, {})
+    or {}
+  if not mark[1] then
+    return false
+  end
+  if vim.api.nvim_win_get_buf(win) == place.buf and vim.api.nvim_win_get_cursor(win)[1] == mark[1] + 1 then
+    return true
+  end
+  return (
+    pcall(function()
+      vim.api.nvim_win_set_buf(win, place.buf)
+      vim.api.nvim_win_set_cursor(win, { mark[1] + 1, mark[2] })
+    end)
+  )
+end
+
 -- Runs `go`, which jumps in Neovim for a click in the page and tells whether
 -- it could, and has the page show where that led (see reveal) as soon as it
--- has the document. The page stays as it is when the preview did not follow
--- (follow off, or on_navigate).
-local function jump_for_page(go, shown)
-  if not go() or vim.api.nvim_get_current_buf() ~= state.buf then
+-- has the document. `go` can also return the view to show there. The page
+-- stays as it is when the preview did not follow (follow off, or on_navigate).
+local function jump_for_page(go)
+  local ok, shown = go()
+  if not ok or vim.api.nvim_get_current_buf() ~= state.buf then
     return
   end
   state.reveal = { buf = state.buf, view = shown }
@@ -616,11 +665,13 @@ local function jump_for_page(go, shown)
 end
 
 -- Jumps to a line for a click in the page. The jump lands in the jumplist, so
--- C-o (or the browser's Back, see jump) returns.
-local function jump_to(buf, line)
+-- C-o (or the browser's Back, see jump) returns. `entry`: the history entry
+-- the page leaves with it.
+local function jump_to(buf, line, entry)
   local win = preview_window()
   local ok, err
   jump_for_page(function()
+    leave_entry(entry, win)
     ok, err = show_buffer(win, buf)
     if ok then
       vim.api.nvim_set_current_win(win)
@@ -634,7 +685,7 @@ local function jump_to(buf, line)
   end
 end
 
--- POST /heading {index}: the reader clicked the heading with this number in
+-- POST /heading {index, from?}: the reader clicked the heading with this number in
 -- the table of contents.
 local function open_heading(msg)
   local index = msg.index
@@ -645,10 +696,10 @@ local function open_heading(msg)
   if not line then
     return 404, "no such heading"
   end
-  return jump_to(state.buf, line)
+  return jump_to(state.buf, line, msg.from)
 end
 
--- POST /open {target}: follow an org link clicked in the page.
+-- POST /open {target, from?}: follow an org link clicked in the page.
 local function open_link(msg)
   local link, err = links.parse(msg.target)
   if not link then
@@ -676,17 +727,18 @@ local function open_link(msg)
       return refuse(404, err)
     end
   end
-  return jump_to(buf, math.max(1, math.min(line or 1, #lines)))
+  return jump_to(buf, math.max(1, math.min(line or 1, #lines)), msg.from)
 end
 
 local function finite(n)
   return type(n) == "number" and n == n and math.abs(n) ~= math.huge
 end
 
--- POST /jump {delta, view?}: the browser's Back (delta < 0) and Forward over
--- the history entries clicked links added, as C-o and C-i in Neovim. `view`
--- is what the page showed there, { index, offset }. The page gets it back
--- once it shows that document again.
+-- POST /jump {delta, view?, from?, to?}: the browser's Back (delta < 0) and
+-- Forward over the history entries clicked links added, as C-o and C-i in
+-- Neovim. `from` and `to` name the entries it leads from and to. `view` is
+-- what the page showed there, { index, offset }. The page gets it back once it
+-- shows that document again.
 local function jump(msg)
   local delta = msg.delta
   if type(delta) ~= "number" or delta ~= math.floor(delta) or delta == 0 or math.abs(delta) > 100 then
@@ -695,10 +747,12 @@ local function jump(msg)
   local shown = type(msg.view) == "table" and msg.view or {}
   shown = finite(shown.index) and finite(shown.offset) and { index = shown.index, offset = shown.offset } or nil
   jump_for_page(function()
-    vim.api.nvim_set_current_win(preview_window())
+    local win = preview_window()
+    vim.api.nvim_set_current_win(win)
+    leave_entry(msg.from, win)
     vim.cmd.normal({ args = { math.abs(delta) .. (delta < 0 and "\15" or "\t") }, bang = true })
-    return true
-  end, shown)
+    return true, return_to_entry(msg.to, win) ~= false and shown or nil
+  end)
 end
 
 local function parse_anchor(msg)
@@ -745,7 +799,8 @@ local function scroll(msg)
   if not (anchor and finite(msg.ratio)) then
     return 400, "index, fraction, ratio: numbers expected"
   end
-  local win = syncing() and state.buf and sync_window()
+  -- Until a new document is rendered, the reader scrolls the old one.
+  local win = syncing() and state.buf and not page_is_behind() and sync_window()
   if not win then
     return
   end
@@ -820,7 +875,7 @@ local function select_text(msg)
   if not (anchor and type(msg.text) == "string") then
     return 400, "index, fraction, text: numbers and a string expected"
   end
-  if not (syncing() and state.buf) then
+  if not (syncing() and state.buf) or page_is_behind() then
     return
   end
   local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
@@ -978,6 +1033,7 @@ function M.stop()
   state.published = nil
   state.last_report = nil
   state.reveal = nil
+  state.entries = {}
   state.sync_sent = nil
   state.sync_win = nil
   state.page_leads = nil
