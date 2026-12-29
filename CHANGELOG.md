@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Added
 
 - The browser tab shows the file, its project and an icon with the project's
@@ -129,7 +131,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `:checkhealth org-preview`.
 
 <!-- next-url -->
-[Unreleased]: https://github.com/seflue/org-preview.nvim/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/seflue/org-preview.nvim/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/seflue/org-preview.nvim/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/seflue/org-preview.nvim/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/seflue/org-preview.nvim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/seflue/org-preview.nvim/commits/v0.1.0

@@ -20,6 +20,7 @@ Table of Contents                              *org-preview-table-of-contents*
   - Themes                                     |org-preview-appearance-themes|
   - Table of contents               |org-preview-appearance-table-of-contents|
   - Your own stylesheets         |org-preview-appearance-your-own-stylesheets|
+  - Browser tab                           |org-preview-appearance-browser-tab|
 5. Troubleshooting                               |org-preview-troubleshooting|
   - Health                                |org-preview-troubleshooting-health|
   - Syntax errors                  |org-preview-troubleshooting-syntax-errors|
@@ -66,11 +67,16 @@ turns this off.
 
 - Move the cursor or scroll the window, and the page shows the same text at
     the same height. A thin bar in the left margin marks the cursor's line.
+    In the source of a D2 diagram, the page shows the board of that line and
+    highlights the shape or connection there.
 - Scroll the page, and the window with the buffer scrolls along. If several
     windows show it, the current or the last used one scrolls. The cursor
     only moves if `scrolloff` forces it to.
+- Click a heading in the table of contents, and the cursor jumps to it.
+    `C-o` or the browser's Back button returns.
 - Select text on the page, and the cursor jumps to it. If no window shows
-    the buffer, it opens in the current one. A plain click does nothing.
+    the buffer, it opens in the current one. A plain click in the text does
+    nothing.
 
 See "How scroll sync works" for why it is sometimes a little off.
 
@@ -118,6 +124,10 @@ comes along. The browser's Back and Forward buttons do the same as `C-o` and
 
 ORG                                         *org-preview-preview-features-org*
 
+Subtrees tagged `ARCHIVE` are shown. Put `#+OPTIONS: arch:headline` at the top
+of a file to see only their heading. `COMMENT` and `noexport` subtrees stay out
+of the page.
+
 TODO keywords, priorities and tags have their own style. The blocks `note`,
 `tip`, `important`, `warning` and `caution` appear as callouts. KaTeX renders
 the math. Checkboxes are read-only, because ticking one would not change your
@@ -164,6 +174,10 @@ source and the notice "d2 not installed".
 
 The command runs in the directory of your file, so imports and local images are
 found there. It stops after 30 seconds, and at most two run at the same time.
+
+A diagram appears in its natural size, or smaller when the page is too narrow,
+with a margin of 24 px. For another margin, set `pad` in the diagram's
+`d2-config`.
 
 Your `d2-config` always wins. Without a `layout-engine` the plugin uses TALA,
 without a `theme-id` it uses theme 0 on a light page and theme 200 on a dark
@@ -214,6 +228,16 @@ YOUR OWN STYLESHEETS             *org-preview-appearance-your-own-stylesheets*
 Stylesheets from `css` load after the theme, so they can override it.
 
 
+BROWSER TAB                               *org-preview-appearance-browser-tab*
+
+The tab shows the file name, the project and an icon with the project's
+initials. The project is the directory that contains `.git`, or else the file's
+own directory. The color of the icon follows from the name.
+
+To use your own icon, put an `.org-preview.svg` of up to 256 KB into the
+project directory and reload the page.
+
+
 ==============================================================================
 5. Troubleshooting                               *org-preview-troubleshooting*
 
@@ -239,8 +263,6 @@ the document has an error.
 
 LIMITATIONS                          *org-preview-troubleshooting-limitations*
 
-- The title of the browser tab does not change when the preview switches to
-    another buffer. Reload the page to update it.
 - There are no agenda views. The preview shows the file as a document.
 
 
@@ -307,11 +329,10 @@ These are the defaults. Pass only what you want to change.
       -- --csl. nil keeps pandoc's default, Chicago author-date.
       csl = nil,
     
-      -- How Mermaid diagrams are laid out and drawn. "classic" uses the
-      -- dagre layout and the classic look of earlier Mermaid versions;
-      -- "modern" keeps Mermaid 12's defaults, ELK layout and the neo look.
+      -- How Mermaid diagrams look. "modern" is the look of Mermaid 13,
+      -- "classic" the one Mermaid had before.
       -- :OrgPreviewMermaidToggle switches while the preview runs.
-      mermaid_style = "classic",
+      mermaid_style = "modern",
     
       -- Follow the active buffer: entering another Org or markdown buffer
       -- shows it in the preview. :OrgPreviewFollowToggle switches while
@@ -424,15 +445,16 @@ up by its words.
 
 This has limits:
 
-- In Markdown, the page only follows by heading and estimate. Headings
-    inside quotes and lists throw the count off.
+- In Markdown, the page only follows by heading and estimate. Underlined
+    headings inside quotes and lists throw the count off, and so do headings
+    in raw HTML.
 - If the page has not caught up with an edit yet, a selection can land a
     little off.
 - `#+SELECT_TAGS:` is not supported.
 
 In Org files the count skips what pandoc skips: `COMMENT` headings and those
-tagged `noexport`, or the tags in `#+EXCLUDE_TAGS:` if you set it. It respects
-`#+OPTIONS: H:n`, and `:ARCHIVE:` headings count.
+tagged `noexport`, or the tags in `#+EXCLUDE_TAGS:` if you set it. Headings
+below level 3 become list items, unless `#+OPTIONS: H:n` allows more.
 
 
 ==============================================================================
@@ -445,7 +467,8 @@ the same browser. The plugin therefore limits what each of them can do.
     `#+begin_export html` or `@@html:...@@` appears, but its scripts, event
     handlers and `javascript:` links do nothing. The same goes for scripts in
     SVG images.
-- The server only hands out images that your file links to.
+- The server only hands out images that your file links to, and the
+    project's own icon.
 - The server only answers requests addressed to `127.0.0.1`, `localhost` or
     your `host`, each with the right port. This stops DNS rebinding. It also
     means that with `host = "0.0.0.0"` you cannot open the preview by IP
