@@ -188,6 +188,7 @@ loads as they are, without a build step:
 | =server.js=   | Holds the connection to Neovim                                   |
 | =diagrams.js= | Draws Mermaid and d2, runs the board bar and the fullscreen view |
 | =boards.js=   | Knows the board tree of a d2 diagram and where a move leads      |
+| =shapes.js=   | Finds the shapes and connections of a d2 diagram by name         |
 | =links.js=    | Follows Org links and maps the history to Neovim's jumplist      |
 | =sync.js=     | Keeps cursor, scrolling and selection in step with Neovim        |
 | =places.js=   | Turns a place in the document into a height on the page and back |
@@ -396,6 +397,13 @@ A line that the page does not show as text, such as a blank line or a
 =#+begin_src=, borrows the words of the next line that does. =outline.hidden()=
 says which lines are missing because of their heading, for example below
 =COMMENT=. A deep heading is not one of them: pandoc writes it as text.
+
+The source of a diagram is not text on the page either. There a place names the
+diagram by its number in the section. For d2 it adds the board and the shape or
+connection, which =d2.locate()= reads from the source. d2 writes the same names
+into the SVG, and =shapes.js= finds them there. The page then switches the board,
+highlights the shape and scrolls only as far as it must to show it: source and
+drawing run in different orders, so following line by line would make it jump.
 
 From Neovim to the page, words are only sent for Org. Markdown relies on the
 anchor.

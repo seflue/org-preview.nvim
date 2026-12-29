@@ -24,6 +24,8 @@
 
    - Move the cursor or scroll the window, and the page shows the same text at
      the same height. A thin bar in the left margin marks the cursor's line.
+     In the source of a D2 diagram, the page shows the board of that line and
+     highlights the shape or connection there.
    - Scroll the page, and the window with the buffer scrolls along. If several
      windows show it, the current or the last used one scrolls. The cursor
      only moves if =scrolloff= forces it to.

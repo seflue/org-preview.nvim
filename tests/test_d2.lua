@@ -409,4 +409,69 @@ T["checkhealth reports d2"] = function()
   eq(text:find("d2 0.10.0 found", 1, true) ~= nil, true)
 end
 
+T["locate"] = MiniTest.new_set()
+
+local source = table.concat({
+  "vars: { d2-config: { pad: 10 } }",
+  "house: House {",
+  "  kitchen -> stove: heats",
+  "  kitchen.style.fill: red",
+  "  'odd.name': |md a -> { b | {",
+  "    shape: circle",
+  "  }",
+  "  kitchen -> _.guest",
+  "",
+  "}",
+  "guest -> house.kitchen <- cook: orders # ask",
+  "(guest -> house.kitchen)[0].style.stroke: blue",
+  "layers: {",
+  "  store: {",
+  "    shelf",
+  "    steps: { one: { box -- shelf } }",
+  "  }",
+  "}",
+  "scenarios.night: { moon }",
+}, "\n")
+
+-- What the source draws where `text` starts.
+local function at(text)
+  local board, parts = require("org-preview.d2").locate(source, (assert(source:find(text, 1, true))))
+  return { board, parts }
+end
+
+T["locate"]["names shapes from the top of the board, with their properties"] = function()
+  eq(at("house: House"), { "/", { { path = { "house" } } } })
+  eq(at("kitchen.style"), { "/", { { path = { "house", "kitchen", "style", "fill" } } } })
+  eq(at("shape: circle"), { "/", { { path = { "house", "odd.name", "shape" } } } })
+  eq(at("}\nguest"), { "/", { { path = { "house" } } } })
+end
+
+T["locate"]["names every connection of a line by its ends"] = function()
+  eq(at("kitchen -> stove"), { "/", { { from = { "house", "kitchen" }, to = { "house", "stove" } } } })
+  eq(at("heats"), at("kitchen -> stove"))
+  eq(at("kitchen -> _"), { "/", { { from = { "house", "kitchen" }, to = { "guest" } } } })
+  eq(at("orders"), {
+    "/",
+    {
+      { from = { "guest" }, to = { "house", "kitchen" } },
+      { from = { "house", "kitchen" }, to = { "cook" } },
+    },
+  })
+  eq(at("(guest"), { "/", { { from = { "guest" }, to = { "house", "kitchen" } } } })
+end
+
+T["locate"]["names the board the cursor is in"] = function()
+  eq(at("store"), { "store", {} })
+  eq(at("shelf"), { "store", { { path = { "shelf" } } } })
+  eq(at("one"), { "store/one", {} })
+  eq(at("box"), { "store/one", { { from = { "box" }, to = { "shelf" } } } })
+  eq(at("moon"), { "night", { { path = { "moon" } } } })
+end
+
+T["locate"]["names nothing where nothing is drawn"] = function()
+  for _, text in ipairs({ "pad", "# ask", "layers", "}\nscenarios" }) do
+    eq({ text, at(text) }, { text, { nil, {} } })
+  end
+end
+
 return T

@@ -53,8 +53,9 @@ local function unquote(s)
 end
 
 -- A small reader for the parts of d2 this module needs: the keys of each
--- map in order, with their value or their nested map. Edges, labels and
--- everything else are entries it does not look at.
+-- map in order, with their value or their nested map, and where in the
+-- source they stand (from, to, and open for the brace of the map). Edges are
+-- entries too, with the whole edge as key.
 local parse_map
 
 local function skip_quoted(s, i)
@@ -94,7 +95,7 @@ end
 local function parse_statement(s, i)
   local start = i
   i = scan(s, i, "[:;\n{}#]")
-  local entry = { key = vim.trim(s:sub(start, i - 1)) }
+  local entry = { key = vim.trim(s:sub(start, i - 1)), from = start }
   if s:sub(i, i) == ":" then
     i = i + 1
     while s:sub(i, i):find("[ \t]") do
@@ -108,7 +109,7 @@ local function parse_statement(s, i)
       local e = s:find(close, i + #delim, true)
       local stop = e and e + #close or #s + 1
       entry.value = s:sub(i, stop - 1)
-      i = stop
+      i = s:find("[^ \t]", stop) or #s + 1
     else
       local stop = scan(s, i, "[;\n{}#]")
       entry.value = vim.trim(s:sub(i, stop - 1))
@@ -116,8 +117,10 @@ local function parse_statement(s, i)
     end
   end
   if s:sub(i, i) == "{" then
+    entry.open = i
     entry.map, i = parse_map(s, i + 1, true)
   end
+  entry.to = i - 1
   return entry, i
 end
 
@@ -175,6 +178,111 @@ local function declared(map)
     end
   end
   return list
+end
+
+-- s cut at every place where cut(s, i) gives the length of a separator,
+-- quoted strings left whole.
+local function split(s, cut)
+  local parts, start, i = {}, 1, 1
+  while i <= #s do
+    local n = cut(s, i)
+    if n then
+      parts[#parts + 1] = vim.trim(s:sub(start, i - 1))
+      start, i = i + n, i + n
+    elseif s:find("^[\"']", i) then
+      i = skip_quoted(s, i)
+    else
+      i = i + 1
+    end
+  end
+  parts[#parts + 1] = vim.trim(s:sub(start))
+  return parts
+end
+
+local function dot(s, i)
+  return s:sub(i, i) == "." and 1 or nil
+end
+
+local function arrow(s, i)
+  local a = s:match("^<%-+>?", i) or s:match("^%-+>", i) or s:match("^%-%-+", i)
+  return a and #a
+end
+
+-- The names that lead to what key means inside container; _ is the parent.
+local function absolute(container, key)
+  local path = vim.list_extend({}, container)
+  for _, name in ipairs(key == "" and {} or split(key, dot)) do
+    if name == "_" then
+      path[#path] = nil
+    else
+      path[#path + 1] = unquote(name)
+    end
+  end
+  return path
+end
+
+local function entry_at(map, pos)
+  for _, e in ipairs(map or {}) do
+    if e.from <= pos and pos <= e.to then
+      return e
+    end
+  end
+end
+
+-- Keys at the top of a board that draw nothing themselves, next to globs,
+-- filters and spread imports.
+local undrawn = { vars = true, classes = true, direction = true }
+
+--- What the source draws at byte `pos` (1-based): the id of the board, as in
+--- board_list, and the parts there. A part is a shape, { path }, or a
+--- connection, { from, to }, each named from the top of the board down. A
+--- path can end in a property of the shape ("a.style"). At the top of the
+--- diagram, where nothing is drawn, the board is nil: any board will do.
+---@param source string
+---@param pos integer
+---@return string|nil board
+---@return table[] parts
+function M.locate(source, pos)
+  local board, path, parts = {}, {}, {}
+  local map = parse(source)
+  while map do
+    local e = entry_at(map, pos)
+    map = nil
+    if e then
+      local inner = e.map and pos > e.open and e.map or nil
+      local kind, name = e.key:match("^(%a+)%.(.+)$")
+      if #path == 0 and kinds[e.key] then
+        local child = entry_at(inner, pos)
+        if child then
+          board[#board + 1] = unquote(child.key)
+          map = child.map and pos > child.open and child.map or nil
+        end
+      elseif #path == 0 and kinds[kind] then
+        board[#board + 1] = unquote(name)
+        map = inner
+      elseif not (#path == 0 and undrawn[kind or e.key]) and not e.key:find("^[*&.]") then
+        -- (a -> b)[0] refers to a connection made elsewhere.
+        local scope, edge = e.key:match("^(.-)%.?%((.+)%)%[")
+        local container = absolute(path, scope or "")
+        local ends = split(edge or e.key, arrow)
+        if #ends > 1 then
+          for i = 1, #ends - 1 do
+            parts[i] = { from = absolute(container, ends[i]), to = absolute(container, ends[i + 1]) }
+          end
+        else
+          path = absolute(path, e.key)
+          map = inner
+        end
+      end
+    end
+  end
+  if #parts == 0 and #path > 0 then
+    parts = { { path = path } }
+  end
+  if #board == 0 then
+    return #parts > 0 and "/" or nil, parts
+  end
+  return table.concat(board, "/"), parts
 end
 
 -- The SVG files under dir, as board paths (relative, without .svg).

@@ -142,16 +142,24 @@ local function lead_page(win)
 end
 
 -- Where the cursor is on the page: the anchor of its line, and the words
--- there, by which the page finds the line. The anchor is their fallback.
+-- there, by which the page finds the line. The anchor is their fallback. In
+-- the source of a d2 diagram also the board and what the line draws on it.
 local function cursor_place(win)
   local cursor = vim.api.nvim_win_get_cursor(win)
   local headings, hidden = heading_lines(state.buf)
   local place = sync.line_to_anchor(headings, cursor[1], vim.api.nvim_buf_line_count(state.buf))
   if vim.bo[state.buf].filetype ~= "markdown" then
     local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
-    local found = sync.cursor_words(lines, headings, cursor[1], cursor[2], hidden)
-    if found then
-      place.heading, place.words, place.near = found.heading, found.words, found.near
+    local found, diagram = sync.cursor_words(lines, headings, cursor[1], cursor[2], hidden)
+    place = vim.tbl_extend("error", place, found or {})
+    if diagram and diagram.lang == "d2" and diagram.first < cursor[1] and cursor[1] < diagram.last then
+      -- A cursor in the indentation stands at the first character.
+      local indent = #lines[cursor[1]]:match("^%s*")
+      local pos = math.max(cursor[2], indent) + 1
+      for i = diagram.first + 1, cursor[1] - 1 do
+        pos = pos + #lines[i] + 1
+      end
+      place.board, place.parts = d2.locate(table.concat(lines, "\n", diagram.first + 1, diagram.last - 1), pos)
     end
   end
   return place
@@ -723,14 +731,14 @@ local function bottom_line(win, top)
   return math.max(top, line - 1)
 end
 
--- POST /scroll {index, fraction, ratio, text?, heading?, gap?}: the page's
+-- POST /scroll {index, fraction, ratio, text?, heading?, gap?, drawing?}: the page's
 -- viewport shows the anchor at `ratio` of its height; the window gets that
 -- line at the same relative height. `text` is the words the page shows
 -- there: where they are found in the section, they name the line, and the
 -- row of the word within a wrapped line. `heading`: the section's heading is
 -- there. `gap` (0 to 1): no text is there, but an image or space, that far
 -- from the text above to the words of `text` below; the line is as far
--- between their lines. The cursor stays unless it would leave the window
+-- between their lines. `drawing`: a drawn diagram is in the gap. The cursor stays unless it would leave the window
 -- (scrolloff).
 local function scroll(msg)
   local anchor = parse_anchor(msg)
@@ -750,7 +758,7 @@ local function scroll(msg)
     local lines = vim.api.nvim_buf_get_lines(state.buf, 0, -1, false)
     target, col = sync.find_in_section(lines, headings, anchor, msg.text)
     if target and finite(msg.gap) then
-      local above = sync.text_line_before(lines, headings, target, hidden)
+      local above = sync.text_line_before(lines, headings, target, hidden, msg.drawing == true)
       target = math.floor(above + math.max(0, math.min(msg.gap, 1)) * (target - above) + 0.5)
       col = nil
     end

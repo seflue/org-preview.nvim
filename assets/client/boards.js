@@ -44,6 +44,13 @@ export const boardTree = boards => {
       }
       return ROOT;
     },
+    // Whether board `shown` also shows what the source draws on board `id`:
+    // scenarios and steps build on the board they belong to.
+    shows: (shown, id) => {
+      let b = byId.get(shown);
+      while (b && b.id !== id && (b.kind === 'scenario' || b.kind === 'step')) b = byId.get(b.parent);
+      return b?.id === id;
+    },
     // Notes in seen, per board, the child last shown under it: a move down
     // goes back to it.
     remember: (seen, id) => {

@@ -1,6 +1,7 @@
 // Scroll sync: Neovim's cursor on the page, and the reader's scrolling and
 // selections back to Neovim.
-import { anchorAt, cursorBox, middle, rangeBox, readingAt, viewY } from './places.js';
+import { CURSOR_SHAPE, followBoard } from './diagrams.js';
+import { anchorAt, cursorBox, drawingAt, middle, rangeBox, readingAt, shapesAt, viewY } from './places.js';
 import { es, post } from './server.js';
 
 const main = document.getElementById('org-preview-root');
@@ -20,6 +21,18 @@ const scrollCausedBySync = () => scrollY === syncScrollY;
 const scrollPage = y => {
   scrollTo({ top: y, behavior: 'instant' });
   syncScrollY = scrollY;
+};
+// Neovim's last message, null once the marker follows a selection instead.
+let place = null;
+// Whether the page still shows what Neovim asked for: false from the
+// reader's next input on.
+let neovimLeads = false;
+// Lights up the shapes under the cursor in a d2 diagram.
+let lit = [];
+const lightShapes = () => {
+  for (const g of lit) g.classList.remove(CURSOR_SHAPE);
+  lit = syncOn && place ? shapesAt(place) : [];
+  for (const g of lit) g.classList.add(CURSOR_SHAPE);
 };
 const placeMarker = box => {
   cursorMarker.style.top = middle(box) + 'px';
@@ -58,17 +71,39 @@ new ResizeObserver(() => followLayout(false)).observe(main);
 for (const el of [document.body, document.documentElement]) {
   new MutationObserver(() => followLayout(true)).observe(el, { attributes: true });
 }
+// In a drawn diagram the source and the picture run in different orders. The
+// page keeps still there and scrolls only as far as it must to show the
+// whole block or, if that is higher than the window, the shape.
+const MARGIN = 16;
+const intoView = ({ top, bottom, around }) => {
+  const box = around.bottom - around.top + 2 * MARGIN <= innerHeight ? around : { top, bottom };
+  const edges = [box.top - MARGIN, box.bottom + MARGIN - innerHeight].sort((a, b) => a - b);
+  return Math.min(Math.max(scrollY, edges[0]), edges[1]);
+};
+const follow = () => {
+  const box = markedBox();
+  if (neovimLeads) {
+    scrollPage(box.around ? intoView(box) : middle(box) - place.ratio * innerHeight);
+    if (place.board) followBoard(drawingAt(place), place.board);
+  }
+  placeMarker(box);
+  lightShapes();
+  noteRatio();
+};
 es.addEventListener('sync', e => {
   const s = JSON.parse(e.data);
   syncOn = s.on;
   cursorMarker.hidden = !s.on;
-  if (!s.on) return;
+  place = s.on ? s : null;
+  if (!s.on) return lightShapes();
   markedBox = () => cursorBox(s);
-  const box = markedBox();
   // scroll: false while the page leads (see init.lua): only the marker moves.
-  if (s.scroll !== false) scrollPage(middle(box) - s.ratio * innerHeight);
-  placeMarker(box);
-  noteRatio();
+  neovimLeads = s.scroll !== false;
+  follow();
+});
+// A diagram, or another board of it, was drawn.
+main.addEventListener('org-preview-drawn', e => {
+  if (syncOn && place && drawingAt(place) === e.target) follow();
 });
 // A click on the page led somewhere, also with sync off: to a view the page
 // had before (Back, Forward), or to a place, shown in the upper quarter.
@@ -85,7 +120,10 @@ es.addEventListener('reveal', e => {
 // input, or while a button is held (the scrollbar), counts.
 let lastInput = -Infinity;
 let pointerHeld = false;
-const noteInput = () => { lastInput = performance.now(); };
+const noteInput = () => {
+  lastInput = performance.now();
+  neovimLeads = false;
+};
 for (const type of ['wheel', 'keydown', 'touchmove']) addEventListener(type, noteInput, { passive: true });
 addEventListener('pointerdown', () => { pointerHeld = true; noteInput(); });
 addEventListener('pointerup', () => { pointerHeld = false; noteInput(); });
@@ -113,6 +151,8 @@ document.addEventListener('mouseup', e => {
   if (!main.contains(range.startContainer) || range.startContainer.parentElement?.closest('#TOC')) return;
   const y = scrollY + range.getBoundingClientRect().top;
   const anchor = anchorAt(y);
+  place = null;
+  lightShapes();
   // The range moves with its text, also after the reader drops the selection.
   // An update can remove the text; then the anchor is what is left.
   markedBox = () => range.getClientRects().length ? rangeBox(range) : cursorBox(anchor);

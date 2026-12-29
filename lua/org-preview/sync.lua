@@ -287,19 +287,63 @@ local function shown_lines(lines, headings, index, hidden)
   return shown
 end
 
+local drawn = { d2 = true, mermaid = true }
+-- Blocks whose content pandoc reads as Org.
+local transparent = { quote = true, center = true, [":"] = true }
+
+--- The diagrams the page draws in a section, in order, from their
+--- #+begin_src to their #+end_src line.
+---@return { first: integer, last: integer, lang: string }[]
+local function diagrams(lines, headings, index, hidden)
+  local first, last = section(headings, index, #lines)
+  local found, open = {}, nil
+  for i = first, last do
+    local line = lines[i]
+    if open then
+      if org_block_name(line, "[eE][nN][dD]") == open.name then
+        if open.lang and not (hidden and hidden[i]) then
+          found[#found + 1] = { first = open.first, last = i, lang = open.lang }
+        end
+        open = nil
+      end
+    else
+      local name = org_block_name(line, "[bB][eE][gG][iI][nN]")
+      if name and not transparent[name] then
+        local lang = name == "src" and line:match("^%s*%S+%s+(%S+)")
+        local left_out = line:find(":exports%s+none") or line:find(":exports%s+results")
+        open = { name = name, first = i, lang = drawn[lang] and not left_out and lang or nil }
+      end
+    end
+  end
+  return found
+end
+
+local function diagram_of(list, line)
+  for n, d in ipairs(list) do
+    if d.first <= line and line <= d.last then
+      return n, d
+    end
+  end
+end
+
 --- What the page needs to find the cursor's line among its rendered text:
 --- `{ heading = true }` on an exported heading, else the words the line
---- shows from the cursor on, `near = 0`. A line that shows none (blank, a
---- drawer, a #+ line, an image) lends the words of the next shown line in
+--- shows from the cursor on, `near = 0`. In the source of a diagram also
+--- `diagram`, its number in the section; the page then uses the words only
+--- while it shows the code. A line that shows nothing (blank, a drawer, a #+
+--- line, an image) lends the words or the diagram of the next shown line in
 --- its section (`near = 1`), or of the previous one at the section's end
 --- (`near = -1`). When the section shows no words at all, the place is its
 --- heading, or nil before the first one.
+---
+--- On a line of a diagram's source, the second value is where that stands.
 ---@param lines string[]
 ---@param headings integer[]
 ---@param line integer 1-based
 ---@param col integer 0-based byte column
 ---@param hidden table<integer, true>|nil lines the page leaves out
----@return { words: string[], near: integer }|{ heading: true }|nil
+---@return { words: string[]|nil, near: integer, diagram: integer|nil }|{ heading: true }|nil
+---@return { first: integer, last: integer, lang: string }|nil
 function M.cursor_words(lines, headings, line, col, hidden)
   local index = M.line_to_anchor(headings, line, #lines).index
   if headings[index] == line then
@@ -307,6 +351,11 @@ function M.cursor_words(lines, headings, line, col, hidden)
   end
   local first, last = section(headings, index, #lines)
   local shown = shown_lines(lines, headings, index, hidden)
+  local list = diagrams(lines, headings, index, hidden)
+  local n, diagram = diagram_of(list, line)
+  if n then
+    return { diagram = n, words = shown[line] and shown_words(lines[line], col) or nil, near = 0 }, diagram
+  end
   if shown[line] then
     local words = shown_words(lines[line], col)
     if #words > 0 then
@@ -316,6 +365,10 @@ function M.cursor_words(lines, headings, line, col, hidden)
   for _, step in ipairs({ 1, -1 }) do
     local i = line + step
     while i >= first and i <= last do
+      n = diagram_of(list, i)
+      if n then
+        return { diagram = n, near = step }
+      end
       if shown[i] then
         local words = shown_words(lines[i], 0)
         if #words > 0 then
@@ -334,13 +387,15 @@ end
 ---@param headings integer[]
 ---@param line integer 1-based
 ---@param hidden table<integer, true>|nil lines the page leaves out
+---@param drawing boolean|nil the page shows its diagrams drawn, not as code
 ---@return integer
-function M.text_line_before(lines, headings, line, hidden)
+function M.text_line_before(lines, headings, line, hidden, drawing)
   local index = M.line_to_anchor(headings, line, #lines).index
   local first = section(headings, index, #lines)
   local shown = shown_lines(lines, headings, index, hidden)
+  local list = drawing and diagrams(lines, headings, index, hidden) or {}
   for i = line - 1, first, -1 do
-    if shown[i] and #shown_words(lines[i], 0) > 0 then
+    if shown[i] and not diagram_of(list, i) and #shown_words(lines[i], 0) > 0 then
       return i
     end
   end

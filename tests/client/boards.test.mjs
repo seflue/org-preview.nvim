@@ -22,6 +22,13 @@ test('a board is found by the file a link points to', () => {
   assert.equal(tree.idOf('one'), undefined);
 });
 
+test('a step or scenario also shows the board it builds on, a layer does not', () => {
+  assert.equal(tree.shows('one/s2', 'one'), true);
+  assert.equal(tree.shows('night', '/'), true);
+  assert.equal(tree.shows('one', '/'), false);
+  assert.equal(tree.shows('/', 'night'), false);
+});
+
 test('a board gone from the source falls back to its nearest ancestor', () => {
   assert.equal(tree.nearest('one/deep'), 'one/deep');
   assert.equal(tree.nearest('one/gone'), 'one');

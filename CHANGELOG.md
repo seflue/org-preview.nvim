@@ -16,6 +16,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- On a line of a D2 diagram's source, the page shows the board of that line and
+  highlights the shape or connection there. While the cursor is in a D2 or
+  Mermaid diagram, the page stays at the diagram and no longer jumps to similar
+  words elsewhere.
 - A click in the table of contents moves the cursor in Neovim to that heading.
   `C-o` or the browser's Back button returns.
 - D2 diagrams have a margin of 24 px instead of 100 and appear in their natural
@@ -41,6 +45,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Scrolling the page past a diagram or a block with tabs moves Neovim evenly
+  through the source.
 - pandoc processes no longer pile up when pandoc hangs on a line, for example
   on a table cell with `\{x\}`.
 - A followed link shows its target in the upper part of the page. Before, a

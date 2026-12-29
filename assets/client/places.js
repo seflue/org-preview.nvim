@@ -5,6 +5,8 @@
 // A place is an anchor (see sync.lua): the index of the heading it lies
 // under (0 = before the first) and the fraction of that section above it.
 // Words make it exact. Heights are document y.
+import { D2, DIAGRAM } from './diagrams.js';
+import { findParts } from './shapes.js';
 import { longestRun, wordsIn } from './words.js';
 
 const main = document.getElementById('org-preview-root');
@@ -48,8 +50,8 @@ export const viewY = ({ index, offset }) => {
   return tops[Math.min(index, tops.length - 2)] + offset;
 };
 // Every word the page shows in section `index` (see sectionTops), in order,
-// with its text node: the heading, the TOC, hidden tabs and the MathML copy
-// of formulas left out.
+// with its text node: the heading, the TOC, tab bars, hidden tabs, drawn
+// diagrams and the MathML copy of formulas left out.
 const sectionWords = index => {
   const heads = headings();
   const start = heads[index - 1], end = heads[index];
@@ -59,7 +61,7 @@ const sectionWords = index => {
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     if (end && (end.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
     const el = n.parentElement;
-    if ((start && start.contains(n)) || el.closest('#TOC, .katex-mathml') || !el.getClientRects().length) continue;
+    if ((start && start.contains(n)) || el.closest('#TOC, .org-preview-tabbar, .katex-mathml') || el.closest(DIAGRAM + ', ' + D2) || !el.getClientRects().length) continue;
     for (const w of wordsIn(n.data)) words.push({ ...w, node: n });
   }
   return words;
@@ -73,8 +75,9 @@ const wordBox = w => {
 };
 // Where `want` (words from Neovim) sits in section `index`: the longest
 // leading run of them that matches, the match nearest `near` y if several.
-const findWords = (index, want, near) => {
-  const words = sectionWords(index);
+// Only words inside the element `within` count, if given.
+const findWords = (index, want, near, within) => {
+  const words = sectionWords(index).filter(w => !within || within.contains(w.node));
   let best = null;
   for (const j of longestRun(words, want)) {
     const box = wordBox(words[j]);
@@ -88,8 +91,54 @@ export const rangeBox = range => {
   return { top: scrollY + top, bottom: scrollY + bottom };
 };
 export const middle = ({ top, bottom }) => (top + bottom) / 2;
-// The box of Neovim's cursor line on the page: all lines of a heading, or
-// the line with the cursor's words. Without a height of its own (the section
+const elementBox = el => {
+  const { top, bottom } = el.getBoundingClientRect();
+  return { top: scrollY + top, bottom: scrollY + bottom };
+};
+// The tabs of diagram number n of section `index`, as sync.lua counts them.
+const diagramTabs = (index, n) => {
+  const heads = headings();
+  const start = heads[index - 1], end = heads[index];
+  const before = (a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+  return [...main.querySelectorAll('.org-preview-tabs')].filter(el =>
+    el.querySelector(':scope > .org-preview-code :is(.d2, .mermaid)')
+    && (!start || before(start, el)) && (!end || before(el, end)))[n - 1];
+};
+// The drawn block of the diagram a place is in, undefined when the place is
+// in none or the page shows its code.
+export const drawingAt = s => {
+  const tabs = s.diagram && diagramTabs(s.index, s.diagram);
+  return tabs?.dataset.tab === 'preview' ? tabs.querySelector(DIAGRAM + ', ' + D2) : undefined;
+};
+// The id d2 gives an element as its first class, base64 of HTML; '' if none.
+const d2Id = g => {
+  try {
+    const bytes = Uint8Array.from(atob(g.classList[0]), c => c.charCodeAt(0));
+    const html = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return new DOMParser().parseFromString(html, 'text/html').body.textContent;
+  } catch { return ''; }
+};
+// The elements a place in a d2 diagram names on the shown board.
+export const shapesAt = s => {
+  const svg = s.parts?.length && drawingAt(s)?.querySelector(':scope > svg');
+  if (!svg) return [];
+  const els = [...svg.querySelectorAll('g[class]')];
+  return findParts(els.map(d2Id), s.parts).map(i => els[i]);
+};
+const diagramBox = (s, y) => {
+  const tabs = diagramTabs(s.index, s.diagram);
+  if (!tabs) return null;
+  const around = elementBox(tabs);
+  if (s.near) return s.near > 0 ? { top: around.top, bottom: around.top } : { top: around.bottom, bottom: around.bottom };
+  const drawing = drawingAt(s);
+  if (!drawing) return s.words?.length && findWords(s.index, s.words, y, tabs) || { ...around, around };
+  const boxes = shapesAt(s).map(elementBox);
+  if (!boxes.length) boxes.push(elementBox(drawing.querySelector(':scope > svg') ?? drawing));
+  return { top: Math.min(...boxes.map(b => b.top)), bottom: Math.max(...boxes.map(b => b.bottom)), around };
+};
+// The box of Neovim's cursor line on the page: all lines of a heading, the
+// line with the cursor's words, or in a drawn diagram the shapes it stands
+// on, else the drawing. There `around` is the box of the whole block. Without a height of its own (the section
 // fraction, or the edge of the words it lent) top and bottom are the same.
 export const cursorBox = s => {
   const y = anchorY(s);
@@ -100,6 +149,8 @@ export const cursorBox = s => {
     text.selectNodeContents(h);
     return rangeBox(text);
   }
+  const inDiagram = s.diagram && diagramBox(s, y);
+  if (inDiagram) return inDiagram;
   const box = Array.isArray(s.words) && s.words.length ? findWords(s.index, s.words, y) : null;
   if (!box) return point(y);
   // A line the page does not show sits just before or after the words it lent.
@@ -108,7 +159,8 @@ export const cursorBox = s => {
 // What the page shows at document height y, for Neovim to find (see scroll
 // in init.lua): the anchor, and the section's heading or the words from
 // there on. Where y falls on no text (an image, the space between blocks),
-// `gap` says how far it lies from the text above to those words.
+// `gap` says how far it lies from the text above to those words, and
+// `drawing` whether a drawn diagram is there.
 export const readingAt = y => {
   const anchor = anchorAt(y);
   const head = headings()[anchor.index - 1];
@@ -121,10 +173,22 @@ export const readingAt = y => {
     if (wordBox(words[mid]).bottom < y) lo = mid + 1; else hi = mid;
   }
   if (lo === words.length) return anchor;
-  const text = words.slice(lo, lo + 8).map(w => w.word).join(' ');
+  // Up to the next block with tabs or code: in the source, its #+begin_src
+  // line and a diagram's source stand between the words.
+  const drawings = [...main.querySelectorAll(DIAGRAM + ', ' + D2)];
+  const first = words[lo].node;
+  const block = n => n.parentElement.closest('.org-preview-tabs, pre');
+  const between = (a, el, b) => a.compareDocumentPosition(el) & el.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+  const run = words.slice(lo, lo + 8);
+  const end = run.findIndex(({ node }) => block(node) !== block(first) || drawings.some(el => between(first, el, node)));
+  const text = run.slice(0, end < 0 ? run.length : end).map(w => w.word).join(' ');
   const next = wordBox(words[lo]);
   const above = lo > 0 ? wordBox(words[lo - 1]).bottom : headBottom ?? next.top;
   // Less than a line of space is the leading between two lines of text.
   if (next.top <= y || next.top - above <= next.bottom - next.top) return { ...anchor, text };
-  return { ...anchor, text, gap: Math.min(Math.max((y - above) / (next.top - above), 0), 1) };
+  const drawing = drawings.some(el => {
+    const box = elementBox(el);
+    return el.getClientRects().length && box.top >= above && box.bottom <= next.top;
+  });
+  return { ...anchor, text, gap: Math.min(Math.max((y - above) / (next.top - above), 0), 1), drawing };
 };

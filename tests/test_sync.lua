@@ -261,6 +261,40 @@ T["cursor_words"]["text_line_before finds the previous line that shows words"] =
   eq(sync.text_line_before(note, note_headings, 16), 15)
 end
 
+T["cursor_words"]["counts the diagrams of a section, which lend themselves to their neighbours"] = function()
+  local text = lines(table.concat({
+    "* A", -- 1
+    "", -- 2
+    "#+begin_src d2", -- 3
+    "a -> b", -- 4
+    "#+end_src", -- 5
+    "#+begin_example", -- 6
+    "#+begin_src d2", -- 7
+    "#+end_src", -- 8
+    "#+end_example", -- 9
+    "#+begin_src d2 :exports none", -- 10
+    "c", -- 11
+    "#+end_src", -- 12
+    "#+begin_quote", -- 13
+    "#+begin_src mermaid", -- 14
+    "graph LR", -- 15
+    "#+end_src", -- 16
+    "#+end_quote", -- 17
+    "* B", -- 18
+  }, "\n"))
+  local function at(line)
+    return { sync.cursor_words(text, { 1, 18 }, line, 0) }
+  end
+  local first = { first = 3, last = 5, lang = "d2" }
+  eq(at(2), { { diagram = 1, near = 1 } })
+  eq(at(3), { { diagram = 1, near = 0 }, first })
+  eq(at(4), { { diagram = 1, near = 0, words = { "a", "b" } }, first })
+  eq(at(15), { { diagram = 2, near = 0, words = { "graph", "LR" } }, { first = 14, last = 16, lang = "mermaid" } })
+  eq(at(17), { { diagram = 2, near = -1 } })
+  eq(sync.text_line_before(text, { 1, 18 }, 6), 4)
+  eq(sync.text_line_before(text, { 1, 18 }, 6, nil, true), 1)
+end
+
 T["cursor_words"]["stays at the heading when the section shows no text"] = function()
   eq(sync.cursor_words(lines("* A\n:PROPERTIES:\n:END:\n* B"), { 1, 4 }, 2, 0), { heading = true })
   eq(sync.cursor_words(lines("#+TITLE: T\n* B"), { 2 }, 1, 0), nil)

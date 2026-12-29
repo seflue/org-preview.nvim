@@ -10,6 +10,8 @@ export const SRC = 'data-org-preview-src';
 export const DIAGRAM = 'pre.mermaid:not(.org-preview-code pre)';
 export const D2 = 'pre.d2:not(.org-preview-code pre)';
 const DIAGRAMS = DIAGRAM + ', ' + D2;
+// The class of the shapes Neovim's cursor stands on (see sync.js).
+export const CURSOR_SHAPE = 'org-preview-cursor-shape';
 const scheme = document.documentElement.dataset.scheme;
 const pageScheme = (scheme ? scheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
 // Mermaid's themes for a light and a dark page from the mermaid_style option,
@@ -196,11 +198,14 @@ const swapNav = (box, nav, ...rest) => {
   const same = had && had !== 'step' && [...nav.querySelectorAll('[data-nav]')].find(c => c.dataset.nav === had && !c.disabled);
   (same || nav).focus();
 };
+// Tells sync.js that a diagram was drawn: its shapes are new elements.
+const drawn = el => el.dispatchEvent(new Event('org-preview-drawn', { bubbles: true }));
 const showD2 = (el, svg) => {
   const { tree, board } = d2State.get(el);
   if (!lastChild.has(el)) lastChild.set(el, new Map());
   tree.remember(lastChild.get(el), board);
   swapNav(el, tree.size > 1 ? boardNav(tree, board) : null, svg);
+  drawn(el);
 };
 // Like renderDiagram: the previous output stays until the new one is
 // there, and an error shows above it.
@@ -271,6 +276,8 @@ const showBox = () => view.svg.setAttribute('viewBox', view.box.join(' '));
 // the dialog's bar. Opening again while open swaps the board and fits it.
 const openDiagram = (svg, name, d2) => {
   const copy = svg.cloneNode(true);
+  for (const g of copy.querySelectorAll('.' + CURSOR_SHAPE)) g.classList.remove(CURSOR_SHAPE);
+  const file = new XMLSerializer().serializeToString(copy);
   // Only the size limit: mermaid keeps the diagram's colours in style too.
   copy.style.removeProperty('max-width');
   // d2 pins its drawing to the top left; the view centres it.
@@ -281,7 +288,7 @@ const openDiagram = (svg, name, d2) => {
   }
   const { x, y, width, height } = copy.viewBox.baseVal;
   view = { svg: copy, fit: [x, y, width, height], box: [x, y, width, height], name, d2,
-           file: new XMLSerializer().serializeToString(svg) };
+           file };
   showBox();
   stage.replaceChildren(copy);
   const st = d2 && d2State.get(d2);
@@ -310,6 +317,12 @@ const selectBoard = async (el, id) => {
   if (tabs) tabs.dataset.board = id;
   showD2(el, svg);
   if (view?.d2 === el) openDiagram(svg, diagramName(el), el);
+};
+// Shows what Neovim's cursor stands on: board id, unless the shown board
+// builds on it or the diagram has no such board (yet).
+export const followBoard = (el, id) => {
+  const st = d2State.get(el);
+  if (st?.tree.get(id) && !st.tree.shows(st.board, id)) selectBoard(el, id);
 };
 // A link in a d2 diagram: one to a board of it is resolved against the
 // current board's file and selects that board; http, https and mailto open
