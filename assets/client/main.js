@@ -14,7 +14,7 @@
 // A click on a rendered diagram opens a copy of it in a <dialog> after
 // <main>, out of morphdom's reach, with zoom, pan and SVG download. A d2
 // diagram brings its board navigation along.
-import { D2, DIAGRAM, SRC, renderD2, renderDiagram } from './diagrams.js';
+import { D2, DIAGRAM, SRC, renderD2, renderDiagram, showsDrawing } from './diagrams.js';
 import { es } from './server.js';
 import './links.js';
 import './sync.js';
@@ -104,6 +104,8 @@ main.addEventListener('click', e => {
   const button = e.target.closest('.org-preview-tabbar button');
   if (!button) return;
   const block = button.closest('.org-preview-tabs');
-  if (button.dataset.tab) block.dataset.tab = button.dataset.tab;
-  else block.dataset.wrap = block.dataset.wrap === 'on' ? 'off' : 'on';
+  if (button.dataset.tab) {
+    block.dataset.tab = button.dataset.tab;
+    showsDrawing(block);
+  } else block.dataset.wrap = block.dataset.wrap === 'on' ? 'off' : 'on';
 });

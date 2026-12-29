@@ -59,6 +59,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file.
 - A D2 diagram stays on the board you selected when you add its first
   scenario or step.
+- D2 diagrams with an apostrophe, an inch mark or a `${…}` in a label show all
+  their steps in the board bar. Layout and theme also count when they are set as
+  `vars.d2-config.…`.
 
 ## [0.2.1] - 2026-12-27
 

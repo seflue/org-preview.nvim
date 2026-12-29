@@ -275,11 +275,11 @@ T["cursor_words"]["counts the diagrams of a section, which lend themselves to th
     "#+begin_src d2 :exports none", -- 10
     "c", -- 11
     "#+end_src", -- 12
-    "#+begin_quote", -- 13
+    "#+begin_note", -- 13
     "#+begin_src mermaid", -- 14
     "graph LR", -- 15
     "#+end_src", -- 16
-    "#+end_quote", -- 17
+    "#+end_note", -- 17
     "* B", -- 18
   }, "\n"))
   local function at(line)

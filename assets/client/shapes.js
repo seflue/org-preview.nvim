@@ -35,11 +35,12 @@ const startsWith = (path, start) => same(path.slice(0, start.length), start);
 // The indexes of the ids that parts name. A path that no shape has stands
 // for the nearest shape above it, as "a.style.fill" does for "a", and the
 // end of a connection for the shape it is drawn to, as a table's column does
-// for the table. Several connections between the same two shapes all count.
+// for the table. d2 names a message in a group of a sequence diagram without
+// the group. Several connections between the same two shapes all count.
 export const findParts = (ids, parts) => {
   const drawn = ids.map(partOf);
   const where = test => drawn.flatMap((d, i) => test(d) ? [i] : []);
-  return parts.flatMap(part => {
+  const find = part => {
     if (part.path) {
       for (let n = part.path.length; n > 0; n--) {
         const found = where(d => d.path && same(d.path, part.path.slice(0, n)));
@@ -48,7 +49,10 @@ export const findParts = (ids, parts) => {
       return [];
     }
     const exact = where(d => d.from && same(d.from, part.from) && same(d.to, part.to));
-    return exact.length ? exact
+    const found = exact.length ? exact
       : where(d => d.from && startsWith(part.from, d.from) && startsWith(part.to, d.to));
-  });
+    const { from: [group, ...from], to: [other, ...to] } = part;
+    return found.length || !from.length || !to.length || group !== other ? found : find({ from, to });
+  };
+  return parts.flatMap(find);
 };

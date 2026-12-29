@@ -24,6 +24,11 @@ test('a connection is found by its ends, with all between the same two', () => {
   assert.deepEqual(found({ from: ['house', 'kitchen'], to: ['guest'] }), []);
 });
 
+test('a message in a group of a sequence diagram has no group in its id', () => {
+  assert.deepEqual(found({ from: ['group', 'sub', 'q r'], to: ['group', 'sub', 'table'] }), ['(q r <- table)[0]']);
+  assert.deepEqual(found({ from: ['one', 'q r'], to: ['two', 'table'] }), []);
+});
+
 test('a connection to a table column is drawn to the table', () => {
   assert.deepEqual(found({ from: ['q r'], to: ['table', 'id'] }), ['(q r <- table)[0]']);
 });

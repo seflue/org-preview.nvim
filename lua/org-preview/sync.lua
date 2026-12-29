@@ -288,32 +288,30 @@ local function shown_lines(lines, headings, index, hidden)
 end
 
 local drawn = { d2 = true, mermaid = true }
--- Blocks whose content pandoc reads as Org.
-local transparent = { quote = true, center = true, [":"] = true }
+-- Blocks whose content pandoc does not read as Org. All others can hold
+-- diagrams, also special ones such as #+begin_note.
+local verbatim = { src = true, example = true, export = true, verse = true, comment = true }
 
 --- The diagrams the page draws in a section, in order, from their
 --- #+begin_src to their #+end_src line.
 ---@return { first: integer, last: integer, lang: string }[]
 local function diagrams(lines, headings, index, hidden)
-  local first, last = section(headings, index, #lines)
-  local found, open = {}, nil
-  for i = first, last do
+  local i, last = section(headings, index, #lines)
+  local found = {}
+  while i <= last do
     local line = lines[i]
-    if open then
-      if org_block_name(line, "[eE][nN][dD]") == open.name then
-        if open.lang and not (hidden and hidden[i]) then
-          found[#found + 1] = { first = open.first, last = i, lang = open.lang }
-        end
-        open = nil
-      end
-    else
-      local name = org_block_name(line, "[bB][eE][gG][iI][nN]")
-      if name and not transparent[name] then
-        local lang = name == "src" and line:match("^%s*%S+%s+(%S+)")
-        local left_out = line:find(":exports%s+none") or line:find(":exports%s+results")
-        open = { name = name, first = i, lang = drawn[lang] and not left_out and lang or nil }
-      end
+    local name = org_block_name(line, "[bB][eE][gG][iI][nN]")
+    -- A block that is never closed is text.
+    local close = verbatim[name] and i + 1 or nil
+    while close and org_block_name(lines[close] or "", "[eE][nN][dD]") ~= name do
+      close = close < last and close + 1 or nil
     end
+    local lang = close and name == "src" and line:match("^%s*%S+%s+(%S+)")
+    local exports = (line:match(":exports%s+(%a+)") or ""):lower()
+    if drawn[lang] and exports ~= "none" and exports ~= "results" and not (hidden and hidden[i]) then
+      found[#found + 1] = { first = i, last = close, lang = lang }
+    end
+    i = (close or i) + 1
   end
   return found
 end

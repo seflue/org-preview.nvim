@@ -392,6 +392,10 @@ T["the diagram's d2-config wins over the defaults"] = function()
   eq(args_for(hash, "dark"):find("--theme=201 --dark-theme=201 ", 1, true) ~= nil, true)
   hash = diagram({ "vars: { d2-config: { pad: 60 } }", "c" }, "third.org")
   eq(args_for(hash, "light"):find("--pad", 1, true), nil)
+  for i, config in ipairs({ "vars.d2-config: { pad: 0 }", "vars: { d2-config.pad: 0 }", "vars.d2-config.pad: 0" }) do
+    hash = diagram({ config, "c" }, "form" .. i .. ".org")
+    eq({ config, args_for(hash, "light"):find("--pad", 1, true) }, { config })
+  end
 end
 
 T["d2 blocks render in markdown buffers"] = function()
@@ -466,6 +470,34 @@ T["locate"]["names the board the cursor is in"] = function()
   eq(at("one"), { "store/one", {} })
   eq(at("box"), { "store/one", { { from = { "box" }, to = { "shelf" } } } })
   eq(at("moon"), { "night", { { path = { "moon" } } } })
+end
+
+T["locate"]["reads quotes, escapes and substitutions as d2 does"] = function()
+  local text = [[
+a: Bob's box {
+  inner
+}
+5" disk -> Bob's phone: it's "on"
+"say \"hi\"" -> 'it''s'
+a\.b -> x
+b: ${name} {
+  deep
+}]]
+  local function parts(what)
+    local _, found = require("org-preview.d2").locate(text, (assert(text:find(what, 1, true))))
+    return found
+  end
+  eq(parts("inner"), { { path = { "a", "inner" } } })
+  eq(parts("5"), { { from = { '5" disk' }, to = { "Bob's phone" } } })
+  eq(parts('"say'), { { from = { 'say "hi"' }, to = { "it's" } } })
+  eq(parts("a\\.b"), { { from = { "a.b" }, to = { "x" } } })
+  eq(parts("deep"), { { path = { "b", "deep" } } })
+end
+
+T["locate"]["leaves the board alone on attributes of the top board"] = function()
+  for _, text in ipairs({ "grid-columns: 2", "style.fill: red", "shape: sequence_diagram" }) do
+    eq({ require("org-preview.d2").locate(text, 1) }, { nil, {} })
+  end
 end
 
 T["locate"]["names nothing where nothing is drawn"] = function()

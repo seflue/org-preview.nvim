@@ -200,6 +200,11 @@ const swapNav = (box, nav, ...rest) => {
 };
 // Tells sync.js that a diagram was drawn: its shapes are new elements.
 const drawn = el => el.dispatchEvent(new Event('org-preview-drawn', { bubbles: true }));
+// The same after a change of tabs, if the drawing is in view again.
+export const showsDrawing = tabs => {
+  const el = tabs.dataset.tab === 'preview' && tabs.querySelector(D2);
+  if (el) drawn(el);
+};
 const showD2 = (el, svg) => {
   const { tree, board } = d2State.get(el);
   if (!lastChild.has(el)) lastChild.set(el, new Map());

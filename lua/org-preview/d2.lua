@@ -76,12 +76,22 @@ local function skip_quoted(s, i)
   return j
 end
 
+-- Whether a quote after `before` starts a string. d2 takes it for one only
+-- where a name or value starts: the inch mark in 5" disk is a character.
+local function opens_string(before)
+  return before:find("^%s*$") or before:find("[.>(]%s*$") or before:find("%-%-%s*$") or before:find("<%-%s*$")
+end
+
 -- Index of the first character of s from i on that is in set, skipping
--- quoted strings.
+-- quoted strings and substitutions.
 local function scan(s, i, set)
+  local start = i
   while i <= #s do
     local c = s:sub(i, i)
-    if c == '"' or c == "'" then
+    local substitution = s:match("^%${[^}\n]*}()", i)
+    if substitution then
+      i = substitution
+    elseif (c == '"' or c == "'") and opens_string(s:sub(start, i - 1)) then
       i = skip_quoted(s, i)
     elseif c:find(set) then
       return i
@@ -181,7 +191,7 @@ local function declared(map)
 end
 
 -- s cut at every place where cut(s, i) gives the length of a separator,
--- quoted strings left whole.
+-- quoted strings and escaped characters left whole.
 local function split(s, cut)
   local parts, start, i = {}, 1, 1
   while i <= #s do
@@ -189,8 +199,10 @@ local function split(s, cut)
     if n then
       parts[#parts + 1] = vim.trim(s:sub(start, i - 1))
       start, i = i + n, i + n
-    elseif s:find("^[\"']", i) then
+    elseif s:find("^[\"']", i) and opens_string(s:sub(start, i - 1)) then
       i = skip_quoted(s, i)
+    elseif s:sub(i, i) == "\\" then
+      i = i + 2
     else
       i = i + 1
     end
@@ -208,6 +220,15 @@ local function arrow(s, i)
   return a and #a
 end
 
+-- A name as d2 reads it, without quotes and escapes.
+local function plain(name)
+  local single = name:match("^'(.*)'$")
+  if single then
+    return (single:gsub("''", "'"))
+  end
+  return (unquote(name):gsub("\\(.)", "%1"))
+end
+
 -- The names that lead to what key means inside container; _ is the parent.
 local function absolute(container, key)
   local path = vim.list_extend({}, container)
@@ -215,7 +236,7 @@ local function absolute(container, key)
     if name == "_" then
       path[#path] = nil
     else
-      path[#path + 1] = unquote(name)
+      path[#path + 1] = plain(name)
     end
   end
   return path
@@ -229,9 +250,24 @@ local function entry_at(map, pos)
   end
 end
 
--- Keys at the top of a board that draw nothing themselves, next to globs,
+-- Keys that draw nothing themselves at the top of a board, next to globs,
 -- filters and spread imports.
-local undrawn = { vars = true, classes = true, direction = true }
+local undrawn = {
+  vars = true,
+  classes = true,
+  direction = true,
+  shape = true,
+  style = true,
+  label = true,
+  icon = true,
+  link = true,
+  tooltip = true,
+  ["grid-rows"] = true,
+  ["grid-columns"] = true,
+  ["grid-gap"] = true,
+  ["vertical-gap"] = true,
+  ["horizontal-gap"] = true,
+}
 
 --- What the source draws at byte `pos` (1-based): the id of the board, as in
 --- board_list, and the parts there. A part is a shape, { path }, or a
@@ -365,20 +401,21 @@ end
 
 -- The diagram's own d2-config (vars.d2-config), key -> value.
 local function d2_config(tree)
-  for _, e in ipairs(tree) do
-    if e.key == "vars" and e.map then
-      for _, v in ipairs(e.map) do
-        if v.key == "d2-config" and v.map then
-          local config = {}
-          for _, x in ipairs(v.map) do
-            config[x.key] = x.value and unquote(x.value)
-          end
-          return config
-        end
+  local config = {}
+  -- vars: { d2-config: { pad: 0 } } can also be vars.d2-config.pad: 0.
+  local function collect(map, prefix)
+    for _, e in ipairs(map) do
+      local key = prefix .. e.key
+      local name = key:match("^vars%.d2%-config%.(.+)$")
+      if name then
+        config[name] = e.value and unquote(e.value)
+      elseif e.map and ("vars.d2-config."):find(key .. ".", 1, true) == 1 then
+        collect(e.map, key .. ".")
       end
     end
   end
-  return {}
+  collect(tree, "")
+  return config
 end
 
 local function theme_id(v)
